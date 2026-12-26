@@ -75,6 +75,11 @@ export class ChatNewComponent implements OnInit {
   readonly error = signal('');
 
   ngOnInit(): void {
+    // Без лавки писать некому: раньше страница показывала пустое «@» и слала запрос с пустым ником.
+    if (!this.shop().trim()) {
+      this.router.navigateByUrl('/chats', { replaceUrl: true });
+      return;
+    }
     this.auth.hydrate();
     if (!this.auth.loggedIn()) {
       const back = `/chats/new?shop=${this.shop()}` + (this.product() ? `&product=${this.product()}` : '');
