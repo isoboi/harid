@@ -2,7 +2,7 @@ import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, 
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { apiErrorMessage, priceChanges } from '../../core/api-error';
+import { apiErrorMessage, minOrderFrom, priceChanges } from '../../core/api-error';
 import { AuthService } from '../../core/auth.service';
 import { BrowserStorage } from '../../core/browser-storage.service';
 import { CartService } from '../../core/cart.service';
@@ -10,6 +10,7 @@ import { availableSlots, deliveryFor, DISTRICTS, slotLabel, SLOTS, SUBURBS } fro
 import { CLOCK } from '../../core/clock';
 import { I18n, TPipe } from '../../core/i18n';
 import { MarketApi } from '../../core/market-api.service';
+import { injectMinOrder } from '../../core/min-order';
 import { PHONE_PATTERN, phone9 } from '../../core/phone';
 import { IconComponent } from '../../shared/icon.component';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -127,8 +128,9 @@ export function readLastAddress(v: unknown): Partial<LastAddress> {
             </dl>
             <p class="cash promise" data-test="cash-promise"><app-icon name="banknote" [size]="20" /><span>{{ 'Оплата наличными курьеру · без предоплаты · проверяете товар при курьере' | t }}</span></p>
             @if (error()) { <p class="field-error err" role="alert">{{ error() }}</p> }
-            <!-- Кнопка доступна всегда: неверная форма объясняет себя ошибками под полями, а не молчит -->
-            <button class="btn submit" type="submit" [disabled]="busy()">@if (busy()) { {{ 'Отправляем…' | t }} } @else { {{ 'Заказать — {total} наличными курьеру' | t: { total: (total() | money) } }} }</button>
+            @if (missing()) { <p class="min-order" data-test="min-order">{{ 'Минимальный заказ {min} — добавьте ещё на {missing}' | t: { min: (minOrder.min() | money), missing: (missing() | money) } }}</p> }
+            <!-- Неверная форма кнопку не отключает: она объясняет себя ошибками под полями. Отключает только минимум заказа -->
+            <button class="btn submit" type="submit" [disabled]="busy() || missing() > 0">@if (busy()) { {{ 'Отправляем…' | t }} } @else { {{ 'Заказать — {total} наличными курьеру' | t: { total: (total() | money) } }} }</button>
           </aside>
         </form>
       }
@@ -148,6 +150,7 @@ export function readLastAddress(v: unknown): Partial<LastAddress> {
     .opt { font-weight: 400; color: var(--color-ink-soft) }
     .promise { margin-top: 20px; font-size: 14px }
     .err { margin-top: 12px }
+    .min-order { margin-top: 12px; font-size: 14px; font-weight: 500 }
     /* Заглушка загрузки: легенда 20px, подпись 14px и поле 48px — как у настоящих полей */
     .skel-set { display: flex; flex-direction: column; gap: 16px }
     .legend-skel { width: 140px; height: 20px; margin-block: 5px 11px }
@@ -163,6 +166,8 @@ export class CheckoutComponent {
   private readonly auth = inject(AuthService);
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   readonly cart = inject(CartService);
+  readonly minOrder = injectMinOrder();
+  readonly missing = this.minOrder.missing;
   /** Сколько полей в каждом блоке заглушки: «Кто получит» и «Куда и когда». */
   readonly skelSets = [[1, 2], [1, 2, 3, 4]];
   protected readonly i18n = inject(I18n);
@@ -228,7 +233,7 @@ export class CheckoutComponent {
   }
 
   submit(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.missing()) return;
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.focusFirstInvalid();
@@ -256,6 +261,9 @@ export class CheckoutComponent {
         // 409 «Цена изменилась»: корзина получает цены сервера, покупатель видит новую сумму и жмёт ещё раз.
         const changed = priceChanges(e);
         if (changed) this.cart.applyPrices(changed);
+        // Минимум подняли, пока покупатель оформлял, или настройки не загрузились.
+        const min = minOrderFrom(e);
+        if (min !== null) this.minOrder.min.set(min);
         this.error.set(apiErrorMessage(e, this.i18n));
       },
     });

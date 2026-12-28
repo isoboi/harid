@@ -4,6 +4,7 @@ import { CartItem, CartService, MAX_QTY } from '../../core/cart.service';
 import { ToastService } from '../../core/toast.service';
 import { deliveryFor, DISTRICTS, SUBURBS } from '../../core/checkout-options';
 import { I18n, TPipe } from '../../core/i18n';
+import { injectMinOrder } from '../../core/min-order';
 import { IconComponent } from '../../shared/icon.component';
 import { RecentStripComponent } from '../../shared/recent-strip.component';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -96,7 +97,11 @@ export const UNDO_MS = 6000;
               <div class="total"><dt>{{ 'Итого' | t }}</dt><dd>{{ cart.itemsTotal() + delivery() | money }}</dd></div>
             </dl>
             <p class="cash promise" data-test="cash-promise"><app-icon name="banknote" [size]="20" /><span>{{ 'Оплата наличными курьеру · без предоплаты · проверяете товар при курьере' | t }}</span></p>
-            <a class="btn" routerLink="/checkout">{{ 'Оформить заказ' | t }}</a>
+            @if (missing()) {
+              <p class="min-order" data-test="min-order">{{ 'Минимальный заказ {min} — добавьте ещё на {missing}' | t: { min: (minOrder.min() | money), missing: (missing() | money) } }}</p>
+              <button type="button" class="btn" disabled>{{ 'Оформить заказ' | t }}</button>
+            }
+            @else { <a class="btn" routerLink="/checkout">{{ 'Оформить заказ' | t }}</a> }
             <p class="note">{{ suburbNote }}</p>
           </aside>
         </div>
@@ -137,6 +142,7 @@ export const UNDO_MS = 6000;
     .n { width: 32px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums }
     .sum { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap }
     .promise { margin-top: 20px; font-size: 14px }
+    .min-order { margin-bottom: 12px; font-size: 14px; font-weight: 500 }
     /* Заглушка загрузки: строки в размер настоящих (превью 96, степпер 44px) */
     .shop-skel { width: 120px; height: 16px; margin-block: 2px }
     .note-skel { width: 210px; height: 12px; margin-top: 4px }
@@ -151,6 +157,8 @@ export const UNDO_MS = 6000;
 export class CartComponent {
   readonly cart = inject(CartService);
   readonly maxQty = MAX_QTY;
+  readonly minOrder = injectMinOrder();
+  readonly missing = this.minOrder.missing;
   protected readonly i18n = inject(I18n);
   readonly shopForms: [string, string, string] = ['лавки', 'лавок', 'лавок'];
   /** Доставка по Душанбе за каждую лавку; пригород дороже — уточним на оформлении. */

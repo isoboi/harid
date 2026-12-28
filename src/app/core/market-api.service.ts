@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { Buyer, Category, CreateOrderInput, MarketReturn, Order, Product, ProductFacets, SearchSuggestions, ProductQuery, ReturnableOrder, ReturnInput, Review, Reviewable, ReviewInput, ReviewQuery, ReviewSummary, Shop, VerifyResult } from './models';
+import { Buyer, Category, CreateOrderInput, MarketReturn, MarketSettings, Order, Product, ProductFacets, SearchSuggestions, ProductQuery, ReturnableOrder, ReturnInput, Review, Reviewable, ReviewInput, ReviewQuery, ReviewSummary, Shop, VerifyResult } from './models';
 
 /** Все вызовы публичного API витрины /market/*. */
 @Injectable({ providedIn: 'root' })
@@ -11,6 +11,8 @@ export class MarketApi {
   private readonly base = `${environment.apiUrl}/market`;
 
   categories(): Observable<Category[]> { return this.http.get<Category[]>(`${this.base}/categories`); }
+  /** Настройки витрины: минимальная сумма заказа. */
+  settings(): Observable<MarketSettings> { return this.http.get<MarketSettings>(`${this.base}/settings`); }
   shops(): Observable<Shop[]> { return this.http.get<Shop[]>(`${this.base}/shops`); }
   shop(handle: string): Observable<Shop> { return this.http.get<Shop>(`${this.base}/shops/${encodeURIComponent(handle)}`); }
   products(q: ProductQuery = {}): Observable<Product[]> {

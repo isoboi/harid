@@ -5,11 +5,13 @@ import { CartService } from '../../core/cart.service';
 import { ToastService } from '../../core/toast.service';
 import { RecentlyViewedService } from '../../core/recently-viewed.service';
 import { Product } from '../../core/models';
+import { MarketApi } from '../../core/market-api.service';
+import { of, throwError } from 'rxjs';
 
 const product: Product = { id: '16', shop_handle: 'technomir.tj', title: 'Наушники', price: 320, old_price: null, image: '', category: null, description: '', sizes: [], in_stock: true, posted_at: '' };
 
-async function setup() {
-  await TestBed.configureTestingModule({ imports: [CartComponent], providers: [provideRouter([])] }).compileComponents();
+async function setup(settings = () => of({ min_order_amount: 0 })) {
+  await TestBed.configureTestingModule({ imports: [CartComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { settings } }] }).compileComponents();
   return TestBed.createComponent(CartComponent);
 }
 
@@ -156,6 +158,34 @@ describe('CartComponent', () => {
     f.detectChanges();
     const plus = f.nativeElement.querySelector('button[aria-label="Больше"]') as HTMLButtonElement;
     expect(plus.disabled).toBe(true);
+  });
+
+  describe('минимальная сумма заказа', () => {
+    const view = async (min: number, qty: number) => {
+      const f = await setup(() => of({ min_order_amount: min }));
+      TestBed.inject(CartService).add(product, null, qty);
+      f.detectChanges();
+      return f.nativeElement as HTMLElement;
+    };
+    const hint = (el: HTMLElement) => el.querySelector('[data-test="min-order"]')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('ниже минимума — подсказка и кнопка недоступна', async () => {
+      const el = await view(500, 1);
+      expect(hint(el)).toBe('Минимальный заказ 500 смн — добавьте ещё на 180 смн');
+      expect(el.querySelector('a[href="/checkout"]')).toBeNull();
+      expect((el.querySelector('.summary button.btn') as HTMLButtonElement).disabled).toBe(true);
+    });
+    it('минимум набран — подсказки нет, оформить можно', async () => {
+      const el = await view(500, 2);
+      expect(hint(el)).toBeUndefined();
+      expect(el.querySelector('a[href="/checkout"]')).not.toBeNull();
+    });
+    it('настройки не загрузились — оформление не блокируется', async () => {
+      const f = await setup(() => throwError(() => new Error('404')));
+      TestBed.inject(CartService).add(product, null, 1);
+      f.detectChanges();
+      expect(f.nativeElement.querySelector('a[href="/checkout"]')).not.toBeNull();
+    });
   });
 
   describe('«Вы смотрели»', () => {
