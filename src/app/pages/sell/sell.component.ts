@@ -61,7 +61,7 @@ import { PHONE_PATTERN, phone9 } from '../../core/phone';
           @case ('done') {
             <div class="form">
               <h2 class="done">{{ 'Лавка открыта' | t }}</h2>
-              <p>{{ '@{handle} уже на Хариде. Войдите в кабинет по номеру телефона, чтобы добавить товары.' | t: { handle: handle() } }}</p>
+              <p>{{ '@{handle} уже на Amu Market. Войдите в кабинет по номеру телефона, чтобы добавить товары.' | t: { handle: handle() } }}</p>
               <a class="btn go" data-test="cabinet" [href]="cabinetUrl">{{ 'Перейти в кабинет' | t }}</a>
             </div>
           }
@@ -116,7 +116,7 @@ export class SellComponent {
   /** Заголовок: название неразрывно, а где оно стоит во фразе — решает перевод ({brand}). */
   readonly title = (() => {
     const [before, after = ''] = this.i18n.t('Посты из вашего Instagram станут товарами на {brand}').split('{brand}');
-    return { before, brand: this.i18n.t('Хариде'), after };
+    return { before, brand: 'Amu Market', after };
   })();
   readonly cabinetUrl = environment.cabinetUrl;
   /** Последняя успешная отправка кода и обратный отсчёт повтора. */

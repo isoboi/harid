@@ -13,7 +13,7 @@ export const reviewsCount = (n: number, i18n: I18nLike = RU): string => `${n} ${
 /**
  * Состояние оценки лавки для шапки и плашки продавца:
  * rated — есть оценка; none — оценок пока нет; direct — лавка принимает заказы в Direct,
- * а отзыв оставляют только после доставки через Харид, поэтому оценок у неё не будет.
+ * а отзыв оставляют только после доставки через Amu Market, поэтому оценок у неё не будет.
  */
 export type ShopRating = { kind: 'rated'; value: string; count: string } | { kind: 'none' } | { kind: 'direct' };
 

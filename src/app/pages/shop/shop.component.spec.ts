@@ -51,13 +51,13 @@ describe('ShopComponent', () => {
   it('лавка не найдена или не загрузилась — свой заголовок вкладки, а не прошлой страницы', async () => {
     const { f, api } = await render(SHOP(), []);
     const title = TestBed.inject(Title);
-    title.setTitle('Платье — Харид');
+    title.setTitle('Платье — Amu Market');
     api.shop.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     f.componentRef.setInput('handle', 'nobody'); f.detectChanges();
-    expect(title.getTitle()).toBe('Лавка не найдена — Харид');
+    expect(title.getTitle()).toBe('Лавка не найдена — Amu Market');
     api.shop.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 502 })));
     f.componentRef.setInput('handle', 'down'); f.detectChanges();
-    expect(title.getTitle()).toBe('Лавка не загрузилась — Харид');
+    expect(title.getTitle()).toBe('Лавка не загрузилась — Amu Market');
   });
 
   it('оценка в шапке: число и количество отзывов', async () => {
@@ -150,6 +150,6 @@ describe('ShopComponent', () => {
     const { el, q, f } = await render(SHOP(), []);
     q('share')!.click(); f.detectChanges();
     const wa = (el.querySelector('[data-test="share-whatsapp"]') as HTMLAnchorElement).href;
-    expect(decodeURIComponent(wa)).toMatch(/Лавка @zebo\.style на Хариде .*\/shop\/zebo\.style$/);
+    expect(decodeURIComponent(wa)).toMatch(/Лавка @zebo\.style на Amu Market .*\/shop\/zebo\.style$/);
   });
 });

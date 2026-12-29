@@ -171,7 +171,7 @@ export class HomeComponent {
   readonly collageWait = computed(() => this.feed.loading() && !this.products().length);
   constructor() {
     const seo = inject(SeoService);
-    seo.set({ title: this.i18n.t('Харид — Instagram-магазины Таджикистана'), description: this.i18n.t('Товары Instagram-лавок Таджикистана с оплатой наличными курьеру.'), jsonLd: websiteLd(seo.origin()) });
+    seo.set({ title: this.i18n.t('Amu Market — Instagram-магазины Таджикистана'), description: this.i18n.t('Товары Instagram-лавок Таджикистана с оплатой наличными курьеру.'), jsonLd: websiteLd(seo.origin()) });
     this.feed.reset({});
   }
 }

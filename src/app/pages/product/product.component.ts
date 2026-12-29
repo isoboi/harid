@@ -131,7 +131,7 @@ export function buyBarVisible(e: ButtonView): boolean {
                 @if (sizeHint() && !size()) { <p class="field-error size-hint" data-test="size-hint" role="alert">{{ 'Выберите размер, чтобы добавить в корзину' | t }}</p> }
               </fieldset>
             }
-            <!-- Неподключённая лавка: заказ и цена — в Instagram Direct продавца, корзины и курьера Харида нет -->
+            <!-- Неподключённая лавка: заказ и цена — в Instagram Direct продавца, корзины и курьера Amu Market нет -->
             @if (direct()) {
               <p class="promise direct-note" data-test="direct-promise"><app-icon name="instagram" [size]="20" /><span>{{ 'Лавка принимает заказы в Instagram Direct.' | t }}@if (igPost()) {&ngsp;{{ 'При нажатии ссылка на этот пост скопируется — вставьте её в сообщение продавцу.' | t }}}</span></p>
             } @else {
@@ -377,7 +377,7 @@ export class ProductComponent {
   readonly video = computed(() => this.product()?.video || '');
   /** Ссылка на исходный пост; наружу ведём только на сам Instagram. */
   readonly igPost = computed(() => { const p = this.product(); return p ? postLink(p) : ''; });
-  /** Лавка не подключена к Хариду: вместо корзины — чат с продавцом в Instagram Direct. */
+  /** Лавка не подключена к Amu Market: вместо корзины — чат с продавцом в Instagram Direct. */
   readonly direct = computed(() => { const p = this.product(); return !!p && directOnly(p); });
   readonly directUrl = computed(() => { const p = this.product(); return p ? directLink(p) : ''; });
   /** Ссылка на пост скопирована в буфер после нажатия «Написать в Direct». */
@@ -427,7 +427,7 @@ export class ProductComponent {
           // Снимок для «Вы смотрели» — только в браузере: на сервере хранилища нет
           if (this.browser) this.recent.add(p);
           if (p.sizes.length === 1) this.size.set(p.sizes[0]);
-          this.seo.set({ title: p.price === null ? this.i18n.t('{title} · Харид', { title: p.title }) : this.i18n.t('{title} — {price} · Харид', { title: p.title, price: money.transform(p.price) }), description: `@${p.shop_handle} · ${p.description.slice(0, 140)}`, image: this.photos()[0] || undefined, type: 'product', jsonLd: productLd(p, this.photos(), this.seo.origin()), path: productPath(p.id) });
+          this.seo.set({ title: p.price === null ? this.i18n.t('{title} · Amu Market', { title: p.title }) : this.i18n.t('{title} — {price} · Amu Market', { title: p.title, price: money.transform(p.price) }), description: `@${p.shop_handle} · ${p.description.slice(0, 140)}`, image: this.photos()[0] || undefined, type: 'product', jsonLd: productLd(p, this.photos(), this.seo.origin()), path: productPath(p.id) });
           nested.push(
             this.api.products({ shop: p.shop_handle, limit: 9 }).pipe(catchError(() => of([]))).subscribe((list) => this.more.set(list.filter((x) => x.id !== p.id).slice(0, 8))),
             this.api.shop(p.shop_handle).pipe(catchError(() => of(null))).subscribe((s) => this.shop.set(s)),
@@ -443,9 +443,9 @@ export class ProductComponent {
           // Товара больше нет — убираем его и из «Вы смотрели»; сетевые ошибки историю не трогают
           if (e instanceof HttpErrorResponse && (e.status === 404 || e.status === 400)) {
             this.missing.set(true);
-            this.title.setTitle(this.i18n.t('Товар не найден — Харид'));
+            this.title.setTitle(this.i18n.t('Товар не найден — Amu Market'));
             if (this.browser) this.recent.remove(id);
-          } else { this.failed.set(true); this.title.setTitle(this.i18n.t('Товар не загрузился — Харид')); }
+          } else { this.failed.set(true); this.title.setTitle(this.i18n.t('Товар не загрузился — Amu Market')); }
         },
       }));
       onCleanup(() => { sub.unsubscribe(); nested.forEach((n) => n.unsubscribe()); });

@@ -32,13 +32,13 @@ import { ShopAvatarComponent } from './shop-avatar.component';
       @if (r.kind === 'rated') {
         <app-icon class="star" name="star" [size]="18" [filled]="true" /><strong>{{ r.value }}</strong><span class="soft">· {{ r.count }}</span>
       } @else if (r.kind === 'direct') {
-        <strong>{{ 'Оценок нет — заказы в Direct.' | t }}</strong> <span class="soft">{{ 'Отзыв оставляют только после доставки через Харид.' | t }}</span>
+        <strong>{{ 'Оценок нет — заказы в Direct.' | t }}</strong> <span class="soft">{{ 'Отзыв оставляют только после доставки через Amu Market.' | t }}</span>
       } @else {
         <strong>{{ 'Пока без оценок.' | t }}</strong> <span class="soft">{{ 'Отзывы появятся после первых доставок.' | t }}</span>
       }
     </p>
     <dl class="facts" data-test="seller-facts">
-      @if (joined()) { <div><dt>{{ 'На Хариде' | t }}</dt><dd>{{ 'с {date}' | t: { date: joined() } }}</dd></div> }
+      @if (joined()) { <div><dt>{{ 'На Amu Market' | t }}</dt><dd>{{ 'с {date}' | t: { date: joined() } }}</dd></div> }
       @if (s.followers > 0) { <div><dt>{{ 'В Instagram' | t }}</dt><dd>{{ followers(s.followers, i18n) }} {{ followersWord(s.followers, i18n) }}</dd></div> }
       @if (s.verified !== false) { <div><dt>{{ 'Доставлено' | t }}</dt><dd>{{ s.delivered_orders }}</dd></div> }
     </dl>

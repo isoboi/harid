@@ -30,13 +30,13 @@ describe('SeoService', () => {
 
   it('ставит title, description, og- и twitter-теги', () => {
     const { seo, meta } = setup();
-    seo.set({ title: 'Наушники — Харид', description: '540 смн', image: 'http://x/a.jpg' });
-    expect(TestBed.inject(Title).getTitle()).toBe('Наушники — Харид');
-    expect(meta.getTag('property="og:title"')?.content).toBe('Наушники — Харид');
+    seo.set({ title: 'Наушники — Amu Market', description: '540 смн', image: 'http://x/a.jpg' });
+    expect(TestBed.inject(Title).getTitle()).toBe('Наушники — Amu Market');
+    expect(meta.getTag('property="og:title"')?.content).toBe('Наушники — Amu Market');
     expect(meta.getTag('property="og:image"')?.content).toBe('http://x/a.jpg');
     expect(meta.getTag('name="description"')?.content).toBe('540 смн');
     expect(meta.getTag('property="og:type"')?.content).toBe('website');
-    expect(meta.getTag('property="og:site_name"')?.content).toBe('Харид');
+    expect(meta.getTag('property="og:site_name"')?.content).toBe('Amu Market');
     expect(meta.getTag('name="twitter:card"')?.content).toBe('summary_large_image');
     expect(meta.getTag('name="twitter:image"')?.content).toBe('http://x/a.jpg');
   });

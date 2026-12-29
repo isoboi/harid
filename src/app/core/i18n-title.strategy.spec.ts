@@ -13,11 +13,11 @@ const req = (cookie: string) => ({ headers: { get: (k: string) => (k === 'cookie
 async function go(cookie: string) {
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'cart', title: 'Корзина — Харид', component: Page }]),
+      provideRouter([{ path: 'cart', title: 'Корзина — Amu Market', component: Page }]),
       { provide: TitleStrategy, useClass: I18nTitleStrategy },
       { provide: PLATFORM_ID, useValue: 'server' },
       { provide: REQUEST, useValue: req(cookie) },
-      { provide: LANG_DICT, useValue: { 'Корзина — Харид': 'Сабад — Харид' } },
+      { provide: LANG_DICT, useValue: { 'Корзина — Amu Market': 'Сабад — Amu Market' } },
     ],
   });
   await TestBed.inject(Router).navigateByUrl('/cart');
@@ -27,9 +27,9 @@ async function go(cookie: string) {
 describe('I18nTitleStrategy', () => {
   afterEach(() => TestBed.resetTestingModule());
   it('заголовок вкладки из роута — на выбранном языке', async () => {
-    expect(await go('lang=tg')).toBe('Сабад — Харид');
+    expect(await go('lang=tg')).toBe('Сабад — Amu Market');
   });
   it('по-русски — как в роуте', async () => {
-    expect(await go('')).toBe('Корзина — Харид');
+    expect(await go('')).toBe('Корзина — Amu Market');
   });
 });

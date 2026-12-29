@@ -49,7 +49,7 @@ export class SearchComponent {
     const i18n = inject(I18n);
     effect(() => {
       const q = this.q();
-      seo.set({ title: q ? i18n.t('«{q}» — поиск на Хариде', { q }) : i18n.t('Поиск — Харид'), description: i18n.t('Поиск по товарам Instagram-лавок Таджикистана'), noindex: true, keepParams: ['q'] });
+      seo.set({ title: q ? i18n.t('«{q}» — поиск на Amu Market', { q }) : i18n.t('Поиск — Amu Market'), description: i18n.t('Поиск по товарам Instagram-лавок Таджикистана'), noindex: true, keepParams: ['q'] });
     });
     // Новый запрос или фильтры — результаты с начала; пустой запрос — без запроса
     effect(() => {

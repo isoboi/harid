@@ -54,7 +54,7 @@ const THEMES: readonly { mode: ThemeMode; label: string; icon: IconName }[] = [
       </div>
       <div class="bottom">
         <div class="wrap bottom-row">
-          <p class="legal">{{ '© {year} Харид, Таджикистан. Instagram — товарный знак Meta Platforms, Inc.' | t: { year } }}</p>
+          <p class="legal">{{ '© {year} Amu Market, Таджикистан. Instagram — товарный знак Meta Platforms, Inc.' | t: { year } }}</p>
           <fieldset class="theme">
             <legend class="theme-h">{{ 'Тема' | t }}</legend>
             <div class="seg">

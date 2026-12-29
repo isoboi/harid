@@ -48,7 +48,7 @@ const FILTERS_FROM = 8;
                 <app-icon name="instagram" [size]="16" [stroke]="1.8" />&#64;{{ s.handle }}<span class="sr-only">{{ '(откроется Instagram)' | t }}</span>
               </a>
               @if (s.bio) { <p class="bio">{{ s.bio }}</p> }
-              <app-share class="share" [path]="shopPath(s.handle)" [text]="'Лавка @{handle} на Хариде' | t: { handle: s.handle }" />
+              <app-share class="share" [path]="shopPath(s.handle)" [text]="'Лавка @{handle} на Amu Market' | t: { handle: s.handle }" />
             </div>
             <dl class="stats">
               <!-- Пункт «Оценка» есть всегда: без оценок пустое место выглядело бы как скрытый плохой рейтинг -->
@@ -61,15 +61,15 @@ const FILTERS_FROM = 8;
                 } @else if (r.kind === 'direct') { <dd class="quiet">{{ 'Нет' | t }}</dd><dd class="count">{{ 'заказы в Direct' | t }}</dd> }
                 @else { <dd class="quiet">{{ 'Пока без оценок' | t }}</dd> }
               </div>
-              <!-- Лавка в Direct не возит через Харид — «0 доставлено» выглядело бы как плохой показатель -->
+              <!-- Лавка в Direct не возит через Amu Market — «0 доставлено» выглядело бы как плохой показатель -->
               @if (s.verified !== false) { <div><dt>{{ 'Доставлено' | t }}</dt><dd>{{ s.delivered_orders }}</dd></div> }
               @if (s.followers > 0) { <div data-test="followers"><dt>{{ 'В Instagram' | t }}</dt><dd>{{ followersCount(s.followers, i18n) }} {{ followersLabel(s.followers, i18n) }}</dd></div> }
             </dl>
           </header>
           <p class="meta">
             @if (s.district) { <span class="pin"><app-icon name="map-pin" [size]="15" />{{ 'Лавка в районе {district}' | t: { district: s.district } }}</span> }
-            @if (joined()) { <span>{{ 'На Хариде с {date}' | t: { date: joined() } }}</span> }
-            <span>{{ 'Оценка и заказы — только по доставкам через Харид' | t }}</span>
+            @if (joined()) { <span>{{ 'На Amu Market с {date}' | t: { date: joined() } }}</span> }
+            <span>{{ 'Оценка и заказы — только по доставкам через Amu Market' | t }}</span>
           </p>
           <!-- Товары и отзывы — вкладки: длинная лента больше не прячет отзывы в самый низ. Вкладка — в адресе (?tab=reviews) -->
           <div class="tabs" role="tablist" [attr.aria-label]="'Разделы лавки' | t" (keydown)="onTabKey($event)">
@@ -201,11 +201,11 @@ export class ShopComponent {
       this.missing.set(false); this.failed.set(false); this.shop.set(null); this.reviews.set(null);
       const subs = untracked(() => [
         this.api.shop(h).subscribe({
-          next: (s) => { this.shop.set(s); this.seo.set({ title: `@${s.handle} — Харид`, description: s.bio || this.i18n.t('Лавка @{handle} на Хариде', { handle: s.handle }), image: s.avatar_url || undefined, jsonLd: shopLd(s, this.seo.origin()), keepParams: ['tab'], path: shopPath(s.handle) }); },
+          next: (s) => { this.shop.set(s); this.seo.set({ title: `@${s.handle} — Amu Market`, description: s.bio || this.i18n.t('Лавка @{handle} на Amu Market', { handle: s.handle }), image: s.avatar_url || undefined, jsonLd: shopLd(s, this.seo.origin()), keepParams: ['tab'], path: shopPath(s.handle) }); },
           error: (e) => {
             // Теги прошлой страницы SeoService убрал при переходе; заголовок вкладки — свой
-            if (e instanceof HttpErrorResponse && e.status === 404) { this.missing.set(true); this.title.setTitle(this.i18n.t('Лавка не найдена — Харид')); }
-            else { this.failed.set(true); this.title.setTitle(this.i18n.t('Лавка не загрузилась — Харид')); }
+            if (e instanceof HttpErrorResponse && e.status === 404) { this.missing.set(true); this.title.setTitle(this.i18n.t('Лавка не найдена — Amu Market')); }
+            else { this.failed.set(true); this.title.setTitle(this.i18n.t('Лавка не загрузилась — Amu Market')); }
           },
         }),
         this.api.reviews({ shop: h }).pipe(catchError(() => of(null))).subscribe((r) => this.reviews.set(r)),

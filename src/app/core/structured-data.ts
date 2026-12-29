@@ -30,7 +30,7 @@ export function websiteLd(origin: string): JsonLd {
   return {
     '@context': CONTEXT,
     '@type': 'WebSite',
-    name: 'Харид',
+    name: 'Amu Market',
     url: `${origin}/`,
     inLanguage: 'ru',
     potentialAction: {

@@ -296,12 +296,12 @@ describe('OrderComponent', () => {
     f.componentRef.setInput('number', 'R-221526');
     f.componentRef.setInput('t', 'tok');
     f.detectChanges();
-    expect(title.getTitle()).toBe('Заказ — Харид');
+    expect(title.getTitle()).toBe('Заказ — Amu Market');
     pending.next(ORDER); f.detectChanges();
-    expect(title.getTitle()).toBe('Заказ R-221526 — Харид');
+    expect(title.getTitle()).toBe('Заказ R-221526 — Amu Market');
     order.mockReturnValue(notFound());
     f.componentRef.setInput('t', 'stale'); f.detectChanges();
-    expect(title.getTitle()).toBe('Найти заказ — Харид');
+    expect(title.getTitle()).toBe('Найти заказ — Amu Market');
   });
 
   it('404 — форма «Найти заказ» вместо голой ошибки', async () => {
@@ -449,6 +449,6 @@ describe('OrderComponent по-таджикски', () => {
     expect(t).not.toContain('Заказ');
     const now = f.nativeElement.querySelector('.steps [aria-current="step"]') as HTMLElement;
     expect(now.textContent?.trim()).toBe('Қабул шуд');
-    expect(TestBed.inject(Title).getTitle()).toBe('Фармоиши R-221526 — Харид');
+    expect(TestBed.inject(Title).getTitle()).toBe('Фармоиши R-221526 — Amu Market');
   });
 });
