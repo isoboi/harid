@@ -98,8 +98,8 @@ describe('SellComponent', () => {
       await TestBed.configureTestingModule({ imports: [SellComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: {} }, { provide: LANG_DICT, useValue: TG }] }).compileComponents();
       const f = TestBed.createComponent(SellComponent); f.detectChanges();
       const h1 = (f.nativeElement as HTMLElement).querySelector('h1')!;
-      expect(h1.textContent).toBe('Постҳои Instagram-и шумо дар Харид ба мол табдил меёбанд');
-      expect(h1.querySelector('.nowrap')?.textContent).toBe('Харид');
+      expect(h1.textContent).toBe('Постҳои Instagram-и шумо дар Amu Market ба мол табдил меёбанд');
+      expect(h1.querySelector('.nowrap')?.textContent).toBe('Amu Market');
     } finally { document.cookie = `${LANG_COOKIE}=; path=/; max-age=0`; }
   });
 });

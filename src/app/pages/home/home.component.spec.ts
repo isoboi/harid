@@ -194,6 +194,6 @@ describe('HomeComponent по-таджикски', () => {
     expect(el.querySelector('.fresh-title')?.textContent?.trim()).toBe('Навҳо дар дӯконҳо');
     expect(el.querySelector('.steps h3')?.textContent?.trim()).toBe('Фармоиш медиҳед');
     expect(el.textContent).toContain('Ҳоло холӣ');
-    expect(document.title).toBe('Харид — мағозаҳои Instagram-и Тоҷикистон');
+    expect(document.title).toBe('Amu Market — мағозаҳои Instagram-и Тоҷикистон');
   });
 });

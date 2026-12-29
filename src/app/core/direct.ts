@@ -5,7 +5,7 @@ const INSTAGRAM_CHAT = /^https:\/\/(ig\.me\/m\/|(www\.)?instagram\.com\/)/;
 /** Ссылка на пост Instagram — наружу ведём только на сам Instagram. */
 const INSTAGRAM_POST = /^https:\/\/(www\.)?instagram\.com\//;
 
-/** Лавка ещё не подключена к Хариду: цену и заказ обсуждают в Instagram Direct, корзины нет. */
+/** Лавка ещё не подключена к Amu Market: цену и заказ обсуждают в Instagram Direct, корзины нет. */
 export const directOnly = (p: Product): boolean => p.shop_verified === false;
 
 /** Чат с лавкой в Instagram; без ссылки от бэкенда — ig.me по нику лавки. */

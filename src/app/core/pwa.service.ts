@@ -21,7 +21,7 @@ interface InstallPromptEvent extends Event {
  *   Событие слушаем с самого старта: оно может прийти раньше первого рендера.
  *   Своё мини-окно браузера не отключаем — кнопка лишь дополнительный путь.
  * - Сервис-воркер в «неисправимом» состоянии (файлы версии удалены с сервера) — перезагрузка.
- * - Плашки: «Снова в сети», «Харид установлен», «Вышла новая версия · Обновить».
+ * - Плашки: «Снова в сети», «Amu Market установлен», «Вышла новая версия · Обновить».
  */
 @Injectable({ providedIn: 'root' })
 export class PwaService {
@@ -48,7 +48,7 @@ export class PwaService {
     });
     on('appinstalled', () => {
       this.forgetPrompt();
-      this.toasts.show({ text: this.i18n.t('Харид установлен — ищите иконку на главном экране') });
+      this.toasts.show({ text: this.i18n.t('Amu Market установлен — ищите иконку на главном экране') });
     });
     on('online', () => {
       // «Снова в сети» — только если плашку «Нет интернета» успели показать
@@ -62,7 +62,7 @@ export class PwaService {
       sw.unrecoverable.subscribe(() => location.reload());
       // Новая версия скачана: перезагрузку не навязываем — она сбросила бы набранный текст
       sw.versionUpdates.pipe(filter((e) => e.type === 'VERSION_READY')).subscribe(() =>
-        this.toasts.show({ text: this.i18n.t('Вышла новая версия Харида'), action: { label: this.i18n.t('Обновить'), run: () => location.reload() }, duration: UPDATE_TOAST_MS }),
+        this.toasts.show({ text: this.i18n.t('Вышла новая версия Amu Market'), action: { label: this.i18n.t('Обновить'), run: () => location.reload() }, duration: UPDATE_TOAST_MS }),
       );
     }
   }

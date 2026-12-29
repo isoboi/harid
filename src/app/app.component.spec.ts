@@ -18,7 +18,7 @@ describe('AppComponent', () => {
     const f = TestBed.createComponent(AppComponent);
     f.detectChanges();
     const text = f.nativeElement.textContent as string;
-    for (const s of ['Харид', 'Продавцам', 'Избранное', 'Войти', 'Корзина', 'Покупателям']) {
+    for (const s of ['Amu Market', 'Продавцам', 'Избранное', 'Войти', 'Корзина', 'Покупателям']) {
       expect(text).toContain(s);
     }
   });

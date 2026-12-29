@@ -39,13 +39,13 @@ describe('ProductComponent', () => {
   it('товар не найден или не загрузился — свой заголовок вкладки, а не прошлой страницы', async () => {
     const f = await render(prod());
     const title = TestBed.inject(Title);
-    title.setTitle('@lola — Харид');
+    title.setTitle('@lola — Amu Market');
     f.api.product.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     f.componentRef.setInput('id', '999'); f.detectChanges();
-    expect(title.getTitle()).toBe('Товар не найден — Харид');
+    expect(title.getTitle()).toBe('Товар не найден — Amu Market');
     f.api.product.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 502 })));
     f.componentRef.setInput('id', '998'); f.detectChanges();
-    expect(title.getTitle()).toBe('Товар не загрузился — Харид');
+    expect(title.getTitle()).toBe('Товар не загрузился — Amu Market');
     TestBed.resetTestingModule();
   });
   it('«Написать продавцу» ведёт в новый чат с лавкой и товаром', async () => {
@@ -804,7 +804,7 @@ describe('ProductComponent по-таджикски', () => {
     expect(el.querySelector('[data-test="write-seller"]')?.textContent).toBe('Ба фурӯшанда навиштан');
     expect(el.querySelector('#reviews-title')?.textContent).toBe('Шарҳҳо');
     expect(el.querySelector('.trust')?.textContent).toContain('Дар Душанбе — 15 смн, дар Вахдат ва Ҳисор — 25 смн.');
-    expect(TestBed.inject(Title).getTitle()).toBe('Наушники — 540 смн · Харид');
+    expect(TestBed.inject(Title).getTitle()).toBe('Наушники — 540 смн · Amu Market');
   });
 
   it('нет в наличии — подпись кнопки по-таджикски', async () => {

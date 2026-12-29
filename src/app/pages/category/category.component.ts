@@ -80,7 +80,7 @@ export class CategoryComponent {
     });
     effect(() => {
       const name = this.name();
-      this.seo.set({ title: this.i18n.t('{name} — Харид', { name }), description: this.i18n.t('{name} в Instagram-лавках Таджикистана', { name }) });
+      this.seo.set({ title: this.i18n.t('{name} — Amu Market', { name }), description: this.i18n.t('{name} в Instagram-лавках Таджикистана', { name }) });
     });
   }
 }

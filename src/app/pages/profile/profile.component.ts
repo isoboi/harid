@@ -62,7 +62,7 @@ export function initialsOf(name: string): string {
             <div class="field">
               <span class="label">{{ 'Номер телефона' | t }}</span>
               <p class="phone" data-test="phone">{{ phone() }}</p>
-              <p class="field-hint">{{ 'По этому номеру вы входите на Харид, поэтому изменить его нельзя.' | t }}</p>
+              <p class="field-hint">{{ 'По этому номеру вы входите на Amu Market, поэтому изменить его нельзя.' | t }}</p>
             </div>
             <div class="actions">
               <button class="btn" type="submit" data-test="save" [disabled]="!canSave()">{{ busy() ? ('Сохраняем…' | t) : ('Сохранить' | t) }}</button>

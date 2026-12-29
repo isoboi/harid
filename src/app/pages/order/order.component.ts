@@ -428,7 +428,7 @@ export class OrderComponent {
     const title = inject(Title);
     effect(() => {
       const o = this.order();
-      title.setTitle(o ? this.i18n.t('Заказ {number} — Харид', { number: o.number }) : this.lookup() ? this.i18n.t('Найти заказ — Харид') : this.i18n.t('Заказ — Харид'));
+      title.setTitle(o ? this.i18n.t('Заказ {number} — Amu Market', { number: o.number }) : this.lookup() ? this.i18n.t('Найти заказ — Amu Market') : this.i18n.t('Заказ — Amu Market'));
     });
     inject(DestroyRef).onDestroy(() => this.current?.unsubscribe());
   }

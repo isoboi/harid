@@ -34,7 +34,7 @@ import { IconComponent } from '../../shared/icon.component';
         <ul class="tiles" aria-hidden="true">@for (n of skeleton; track n) { <li class="skel tile-skel"></li> }</ul>
       }
       <!-- Вход для продавцов: на телефоне первого экрана главной нет, сюда ведёт вкладка «Каталог» -->
-      <a class="sell" routerLink="/sell" data-test="sell"><app-icon name="store" [size]="22" /><span><span class="sell-t">{{ 'Продавцам' | t }}</span><span class="sell-s">{{ 'У вас Instagram-магазин? Откройте лавку на Хариде' | t }}</span></span><app-icon class="sell-go" name="chevron-right" [size]="20" /></a>
+      <a class="sell" routerLink="/sell" data-test="sell"><app-icon name="store" [size]="22" /><span><span class="sell-t">{{ 'Продавцам' | t }}</span><span class="sell-s">{{ 'У вас Instagram-магазин? Откройте лавку на Amu Market' | t }}</span></span><app-icon class="sell-go" name="chevron-right" [size]="20" /></a>
     </div>
   `,
   styles: `
@@ -69,6 +69,6 @@ export class CatalogComponent {
   readonly skeleton = [1, 2, 3, 4, 5, 6];
   constructor() {
     const i18n = inject(I18n);
-    inject(SeoService).set({ title: i18n.t('Каталог — Харид'), description: i18n.t('Все категории товаров Instagram-лавок Таджикистана с оплатой наличными курьеру.') });
+    inject(SeoService).set({ title: i18n.t('Каталог — Amu Market'), description: i18n.t('Все категории товаров Instagram-лавок Таджикистана с оплатой наличными курьеру.') });
   }
 }

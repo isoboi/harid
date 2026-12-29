@@ -84,9 +84,9 @@ describe('PwaService', () => {
     expect(toast.current()?.text).toBe('Снова в сети');
   });
 
-  it('после установки — плашка «Харид установлен»', () => {
+  it('после установки — плашка «Amu Market установлен»', () => {
     make().hydrate();
     window.dispatchEvent(new Event('appinstalled'));
-    expect(TestBed.inject(ToastService).current()?.text).toContain('Харид установлен');
+    expect(TestBed.inject(ToastService).current()?.text).toContain('Amu Market установлен');
   });
 });

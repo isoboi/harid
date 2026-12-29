@@ -66,7 +66,7 @@ describe('таджикский словарь покрывает код', () => 
 
   it('находит ключи в исходниках (сам поиск не сломан)', () => {
     expect(found.get('Корзина')).toBeDefined();
-    expect(found.get('Корзина — Харид')).toBe('app.routes.ts');
+    expect(found.get('Корзина — Amu Market')).toBe('app.routes.ts');
     expect(found.get('Сначала дешевле')).toBe('shared/feed-filters.ts');
     expect(found.get('Без оплаты на сайте и без перевода на карту.')).toBe('pages/home/home.component.ts');
     expect(found.get('Курьер в пути')).toBe('core/checkout-options.ts');

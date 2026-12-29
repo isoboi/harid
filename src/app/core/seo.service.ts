@@ -91,7 +91,7 @@ export class SeoService {
     this.path = p.path ?? null;
     this.title.setTitle(p.title);
     this.meta.updateTag({ name: 'description', content: p.description });
-    this.meta.updateTag({ property: 'og:site_name', content: 'Харид' });
+    this.meta.updateTag({ property: 'og:site_name', content: 'Amu Market' });
     this.meta.updateTag({ property: 'og:locale', content: 'ru_RU' });
     this.meta.updateTag({ property: 'og:title', content: p.title });
     this.meta.updateTag({ property: 'og:description', content: p.description });
