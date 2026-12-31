@@ -12,10 +12,10 @@
   <!-- Основной шрифт — сразу, не дожидаясь разбора CSS (@font-face в styles.scss). crossorigin обязателен для шрифтов. -->
   <link rel="preload" href="/fonts/golos-text-v7-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/golos-text-v7-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <!-- ?v=2: старую иконку Angular браузеры закэшировали на год по прежнему адресу -->
-  <link rel="icon" type="image/x-icon" href="favicon.ico?v=2" sizes="32x32">
-  <link rel="icon" type="image/svg+xml" href="icon.svg">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- ?v=…: новый адрес, чтобы браузер не показывал прежнюю иконку из кэша. favicon.svg — упрощённый знак для вкладки -->
+  <link rel="icon" type="image/x-icon" href="favicon.ico?v=3" sizes="32x32">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#ffffff">
   <!-- Тема до первой отрисовки, иначе тёмная тема мигнёт белым. Ключ и цвета — как в core/theme.service.ts -->

@@ -77,7 +77,7 @@ const THEMES: readonly { mode: ThemeMode; label: string; icon: IconName }[] = [
     .cols { display: grid; gap: 40px; padding-block: 48px }
     @media (min-width: 768px) { .cols { grid-template-columns: 1.4fr 1fr 1fr } }
     .about { max-width: 34ch }
-    .logo { color: var(--color-on-night) }
+    .logo { --color-logo: var(--color-on-night); color: var(--color-on-night) }
     .pitch { margin-top: 16px; font-size: 15px; line-height: 1.625 }
     /* Выбранный язык — светлая заливка с тёмно-синим текстом: подвал тёмный в обеих темах, поэтому on-night/night, а не paper/ink */
     .lang { display: block; margin-top: 20px; --lang-switch-bg: var(--color-on-night); --lang-switch-fg: var(--color-night) }
