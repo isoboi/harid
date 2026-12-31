@@ -464,7 +464,7 @@ describe('OrderComponent: онлайн-оплата', () => {
   const failed = (status: number, message?: string) => jest.fn(() => throwError(() => new HttpErrorResponse({ status, error: message ? { error: { message } } : null })));
 
   async function open(o: Order, extra: Record<string, jest.Mock> = {}, inputs: Record<string, string> = { t: 'tok-1' }) {
-    const redirect = jest.fn();
+    const redirect = jest.fn(() => true);
     const api = { order: jest.fn(() => of(o)), payOrder: jest.fn(() => of({ payment_url: URL })), ...extra };
     await TestBed.configureTestingModule({ imports: [OrderComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: api }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
     const f = TestBed.createComponent(OrderComponent);
@@ -491,6 +491,20 @@ describe('OrderComponent: онлайн-оплата', () => {
   it('лавка отменила свою часть — кнопка без суммы', async () => {
     const { find } = await open({ ...ONLINE, shops: [{ shop_handle: 'technomir.tj', status: 'paid' }, { shop_handle: 'moda.dush', status: 'cancelled' }] });
     expect(find('pay')!.textContent!.trim()).toBe('Оплатить');
+  });
+
+  // Заплачено или предстоит заплатить меньше суммы заказа — не называем её ни «к оплате», ни «оплачено»
+  it.each([['ждёт оплаты', ONLINE], ['оплачен', PAID]] as [string, Order][])('лавка отменила свою часть (%s) — в итоге «Сумма заказа»', async (_n, o) => {
+    const { total } = await open({ ...o, shops: [{ shop_handle: 'technomir.tj', status: 'paid' }, { shop_handle: 'moda.dush', status: 'cancelled' }] });
+    expect(total()).toBe('Сумма заказа');
+  });
+
+  it('ссылку не открыть — сообщение вместо вечного «Открываем оплату…»', async () => {
+    const { redirect, click, find } = await open(ONLINE);
+    redirect.mockReturnValue(false);
+    click('pay');
+    expect(find('pay')!.disabled).toBe(false);
+    expect(text(find('pay-error')!)).toContain('Не удалось открыть страницу оплаты');
   });
 
   it('наличный заказ — ни статуса оплаты, ни кнопки', async () => {
@@ -532,7 +546,7 @@ describe('OrderComponent: онлайн-оплата', () => {
   });
 
   it('открыт по Bearer — в запрос уходит телефон из заказа, как при отмене', async () => {
-    const redirect = jest.fn();
+    const redirect = jest.fn(() => true);
     const payOrder = jest.fn(() => of({ payment_url: URL }));
     await TestBed.configureTestingModule({ imports: [OrderComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { order: jest.fn(() => of(ONLINE)), payOrder } }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
     const f = TestBed.createComponent(OrderComponent);
@@ -598,6 +612,8 @@ describe('OrderComponent: онлайн-оплата', () => {
     const t = text(el.querySelector('[data-test="confirm"]') as HTMLElement);
     expect(t).toContain('Оплатите заказ онлайн — кнопка ниже');
     expect(t).not.toContain('наличными');
+    expect(t).toContain('Проверьте товар при курьере');
+    expect(t).not.toContain('не берёте');
   });
 
   it('сразу после оформления оплаченный: наличные не нужны', async () => {
@@ -605,6 +621,9 @@ describe('OrderComponent: онлайн-оплата', () => {
     const t = text(el.querySelector('[data-test="confirm"]') as HTMLElement);
     expect(t).toContain('Оплата получена — наличные курьеру не нужны');
     expect(t).not.toContain('Приготовьте');
+    expect(t).toContain('Проверьте товар при курьере');
+    // Деньги уже ушли: «не берёте» обещало бы, что отказ ничего не стоит
+    expect(t).not.toContain('не берёте');
   });
 
   it('отмена оплаченного — сообщение сервера, заказ остаётся', async () => {

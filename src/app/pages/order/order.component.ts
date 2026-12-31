@@ -84,7 +84,9 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
             @if (o.payment !== 'online') { <li>{{ cashNote[0] }}<b>{{ o.items_total + o.delivery_total | money }}</b>{{ cashNote[1] }}</li> }
             @else if (payState() === 'paid') { <li>{{ 'Оплата получена — наличные курьеру не нужны' | t }}</li> }
             @else if (payState() === 'due') { <li>{{ 'Оплатите заказ онлайн — кнопка ниже' | t }}</li> }
-            <li>{{ 'Проверьте товар при курьере — не подошло, не берёте' | t }}</li>
+            <!-- После оплаты онлайн «не берёте» неправда: деньги уже ушли -->
+            @if (o.payment === 'online') { <li>{{ 'Проверьте товар при курьере' | t }}</li> }
+            @else { <li>{{ 'Проверьте товар при курьере — не подошло, не берёте' | t }}</li> }
           </ul>
         </section>
       } @else {
@@ -160,7 +162,9 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
               <div class="row"><dt>{{ 'Товары' | t }}</dt><dd>{{ o.items_total | money }}</dd></div>
               <div class="row"><dt>{{ 'Доставка' | t }}</dt><dd>{{ o.delivery_total | money }}</dd></div>
               <div class="row total"><dt>
-                @if (payState() === 'paid') { {{ 'Оплачено онлайн' | t }} }
+                <!-- Часть лавок отменила: к оплате и оплачено меньше этой суммы -->
+                @if (o.payment === 'online' && partlyCancelled(o)) { {{ 'Сумма заказа' | t }} }
+                @else if (payState() === 'paid') { {{ 'Оплачено онлайн' | t }} }
                 @else if (payState() === 'due') { {{ 'К оплате онлайн' | t }} }
                 @else if (o.stage === 'delivered') { {{ 'Оплачено' | t }} }
                 @else if (o.payment === 'online') { {{ 'Итого' | t }} }
@@ -465,7 +469,9 @@ export class OrderComponent {
       next: ({ payment_url }) => {
         // SmartPay вернёт на /order/<номер> без токена и телефона
         this.access.remember(o.number, credentials);
-        this.redirect(payment_url);
+        if (this.redirect(payment_url)) return;
+        this.paying.set(false);
+        this.payError.set(this.i18n.t('Не удалось открыть страницу оплаты. Попробуйте ещё раз.'));
       },
       error: (e) => {
         this.paying.set(false);

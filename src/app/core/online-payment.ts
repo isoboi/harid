@@ -3,13 +3,15 @@ import { inject, Injectable, InjectionToken } from '@angular/core';
 import { BrowserStorage } from './browser-storage.service';
 import { Order } from './models';
 
-/** Только http(s): ссылка на оплату приходит от платёжного сервиса. */
-export function openExternal(win: Window | null, url: string): void {
-  if (/^https?:\/\//i.test(url)) win?.location.assign(url);
+/** Только http(s): ссылка на оплату приходит от платёжного сервиса. false — перейти не получилось. */
+export function openExternal(win: Window | null, url: string): boolean {
+  if (!win || !/^https?:\/\//i.test(url)) return false;
+  win.location.assign(url);
+  return true;
 }
 
-/** Уход на страницу оплаты. В тестах подменяется. */
-export const REDIRECT = new InjectionToken<(url: string) => void>('REDIRECT', {
+/** Уход на страницу оплаты; false — ссылку открыть нельзя. В тестах подменяется. */
+export const REDIRECT = new InjectionToken<(url: string) => boolean>('REDIRECT', {
   providedIn: 'root',
   factory: () => {
     const doc = inject(DOCUMENT);
@@ -55,6 +57,11 @@ export class OrderAccessStore {
     if (!token && !phone) return;
     const entry: Saved = token ? { number, token } : { number, phone };
     this.store.set(KEY, [...this.read().filter((x) => x.number !== number), entry].slice(-KEEP));
+  }
+
+  /** Выход из аккаунта: на общем устройстве заказы не должны открываться дальше. */
+  clear(): void {
+    this.store.remove(KEY);
   }
 
   private read(): Saved[] {

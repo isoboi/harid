@@ -67,13 +67,13 @@ describe('openExternal', () => {
   const win = () => ({ location: { assign: jest.fn() } });
   it('уходит по http(s)-ссылке', () => {
     const w = win();
-    openExternal(w as unknown as Window, 'https://pay.test/i/1');
+    expect(openExternal(w as unknown as Window, 'https://pay.test/i/1')).toBe(true);
     expect(w.location.assign).toHaveBeenCalledWith('https://pay.test/i/1');
   });
-  it('другие схемы не открывает', () => {
+  it('другие схемы, пустую и относительную ссылку не открывает и сообщает об этом', () => {
     const w = win();
-    openExternal(w as unknown as Window, 'javascript:alert(1)');
-    openExternal(w as unknown as Window, 'data:text/html,x');
+    for (const url of ['javascript:alert(1)', 'data:text/html,x', '', '/pay/1']) expect(openExternal(w as unknown as Window, url)).toBe(false);
+    expect(openExternal(null, 'https://pay.test/i/1')).toBe(false);
     expect(w.location.assign).not.toHaveBeenCalled();
   });
 });

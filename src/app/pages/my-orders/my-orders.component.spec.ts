@@ -179,7 +179,7 @@ describe('MyOrdersComponent: онлайн-оплата', () => {
   const paid = { ...ORDER, number: 'R-3', stage: 'placed', payment: 'online', payment_status: 'paid', payment_url: null };
 
   async function list(orders: object[], payOrder: jest.Mock = jest.fn(() => of({ payment_url: URL }))) {
-    const redirect = jest.fn();
+    const redirect = jest.fn(() => true);
     const myOrders = jest.fn(() => of(orders));
     await TestBed.configureTestingModule({ imports: [MyOrdersComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { myOrders, payOrder, reviewable, myReturns, returnable } }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
     TestBed.inject(AuthService).setSession({ token: 't', buyer: { id: 1, phone: '+992931110002', name: null }, is_new: false });
@@ -229,6 +229,31 @@ describe('MyOrdersComponent: онлайн-оплата', () => {
     expect(myOrders).toHaveBeenCalledTimes(2);
     expect(payBtn('R-2')).toBeNull();
     expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('ссылку не открыть — сообщение, кнопка снова доступна', async () => {
+    const { f, payBtn, redirect } = await list([due]);
+    const toast = jest.spyOn(TestBed.inject(ToastService), 'error');
+    redirect.mockReturnValue(false);
+    payBtn('R-2')!.click();
+    f.detectChanges();
+    expect(toast).toHaveBeenCalledWith('Не удалось открыть страницу оплаты. Попробуйте ещё раз.');
+    expect(payBtn('R-2')!.disabled).toBe(false);
+  });
+
+  it('после удачного перечитывания прежняя ошибка стирается', async () => {
+    const { f, myOrders } = await list([due]);
+    const back = () => {
+      const e = new Event('pageshow');
+      Object.defineProperty(e, 'persisted', { value: true });
+      window.dispatchEvent(e);
+      f.detectChanges();
+    };
+    myOrders.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+    back();
+    expect(f.nativeElement.textContent).toContain('Нет связи с сервером');
+    back();
+    expect(f.nativeElement.textContent).not.toContain('Нет связи с сервером');
   });
 
   it('вернулись «Назад» из SmartPay — список перечитан', async () => {

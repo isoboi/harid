@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CheckoutComponent, readLastAddress } from './checkout.component';
 import { MarketApi } from '../../core/market-api.service';
 import { CartService } from '../../core/cart.service';
@@ -361,7 +361,7 @@ describe('CheckoutComponent: способ оплаты', () => {
   const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim();
 
   async function open(placeOrder: jest.Mock, settings: object = { payment_methods: METHODS }) {
-    const redirect = jest.fn();
+    const redirect = jest.fn(() => true);
     await TestBed.configureTestingModule({
       imports: [CheckoutComponent],
       providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder, settings: () => of({ min_order_amount: 0, ...settings }) } }, { provide: CLOCK, useValue: () => MORNING }, { provide: REDIRECT, useValue: redirect }],
@@ -431,6 +431,34 @@ describe('CheckoutComponent: способ оплаты', () => {
     expect(nav).toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
     expect(TestBed.inject(OrderAccessStore).get('R-1')).toEqual({ token: 'tok-1' });
+  });
+
+  it('ушли с оформления, пока заказ оформлялся, — на оплату не уводим, доступ запомнен', async () => {
+    const response = new Subject<object>();
+    const { f, c, choose, redirect } = await open(jest.fn(() => response));
+    choose('online');
+    c.submit();
+    f.destroy();
+    response.next({ number: 'R-1', access_token: 'tok-1', payment: 'online', payment_url: 'https://pay.test/i/1' });
+    await new Promise((r) => setTimeout(r));
+    expect(redirect).not.toHaveBeenCalled();
+    expect(TestBed.inject(OrderAccessStore).get('R-1')).toEqual({ token: 'tok-1' });
+  });
+
+  it('переход на страницу заказа перебит другим — на оплату не уводим', async () => {
+    const { choose, submit, nav, redirect } = await open(placed());
+    nav.mockResolvedValue(false);
+    choose('online');
+    await submit();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('страница заказа не загрузилась — на оплату всё равно уводим', async () => {
+    const { choose, submit, nav, redirect } = await open(placed());
+    nav.mockRejectedValue(new Error('chunk'));
+    choose('online');
+    await submit();
+    expect(redirect).toHaveBeenCalledWith('https://pay.test/i/1');
   });
 
   it('без access_token доступ запоминается по телефону', async () => {

@@ -106,15 +106,19 @@ const RETURN_HINT: Record<MarketReturn['status'], string> = {
                     </div>
                   </a>
                   <!-- Вне ссылки на заказ: кнопка внутри <a> недопустима и перехватывала бы переход -->
-                  @if (paymentState(o) === 'due') {
-                    <button type="button" class="repeat" data-test="pay" [disabled]="payingNumber() === o.number" (click)="pay(o)">
-                      @if (payingNumber() === o.number) { {{ 'Открываем оплату…' | t }} }
-                      @else if (partlyCancelled(o)) { {{ 'Оплатить' | t }} }
-                      @else { {{ 'Оплатить {sum}' | t: { sum: (o.items_total + o.delivery_total | money) } }} }
-                    </button>
-                  }
-                  @if (o.stage === 'delivered' || o.stage === 'cancelled') {
-                    <button type="button" class="repeat" data-test="repeat" [disabled]="repeatingNumber() === o.number" (click)="repeat(o)">{{ repeatingNumber() === o.number ? ('Добавляем…' | t) : ('Повторить заказ' | t) }}</button>
+                  @if (paymentState(o) === 'due' || o.stage === 'delivered' || o.stage === 'cancelled') {
+                    <div class="row-actions">
+                      @if (paymentState(o) === 'due') {
+                        <button type="button" class="row-action" data-test="pay" [disabled]="payingNumber() === o.number" (click)="pay(o)">
+                          @if (payingNumber() === o.number) { {{ 'Открываем оплату…' | t }} }
+                          @else if (partlyCancelled(o)) { {{ 'Оплатить' | t }} }
+                          @else { {{ 'Оплатить {sum}' | t: { sum: (o.items_total + o.delivery_total | money) } }} }
+                        </button>
+                      }
+                      @if (o.stage === 'delivered' || o.stage === 'cancelled') {
+                        <button type="button" class="row-action" data-test="repeat" [disabled]="repeatingNumber() === o.number" (click)="repeat(o)">{{ repeatingNumber() === o.number ? ('Добавляем…' | t) : ('Повторить заказ' | t) }}</button>
+                      }
+                    </div>
                   }
                 </li>
               }
@@ -167,12 +171,13 @@ const RETURN_HINT: Record<MarketReturn['status'], string> = {
       .end { grid-column: 2; grid-row: 2; padding-top: 0 }
       .what { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
     }
-    /* «Повторить заказ» под строкой, текст выровнен по началу текста строки (после превью) */
-    .repeat { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0 8px 248px; padding: 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--color-lapis); cursor: pointer }
-    @media (hover: hover) { .repeat:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px } }
-    .repeat:focus-visible { outline: 2px solid var(--color-lapis); outline-offset: 0 }
-    .repeat:disabled { color: var(--color-ink-soft); cursor: default }
-    @media (max-width: 639.98px) { .repeat { margin-left: -8px } }
+    /* Кнопки под строкой («Оплатить», «Повторить заказ»), текст выровнен по началу текста строки (после превью) */
+    .row-actions { display: flex; flex-wrap: wrap; column-gap: 8px; margin: -12px 0 8px 248px }
+    .row-action { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--color-lapis); cursor: pointer }
+    @media (hover: hover) { .row-action:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px } }
+    .row-action:focus-visible { outline: 2px solid var(--color-lapis); outline-offset: 0 }
+    .row-action:disabled { color: var(--color-ink-soft); cursor: default }
+    @media (max-width: 639.98px) { .row-actions { margin-left: -8px } }
     /* Заглушка: на фоне mist превью обведены как настоящие, строки текста — по их высоте */
     .thumb.skel { border-radius: 12px }
     .top-skel { width: 140px; margin-block: 3px }
@@ -262,7 +267,7 @@ export class MyOrdersComponent {
 
   private loadOrders(): void {
     this.api.myOrders().subscribe({
-      next: (o) => { this.orders.set(o); this.loaded.set(true); },
+      next: (o) => { this.orders.set(o); this.loaded.set(true); this.error.set(''); },
       error: (e) => {
         // 401: интерцептор уже вышел из аккаунта — отправляем на вход, а не показываем ошибку.
         if (e instanceof HttpErrorResponse && e.status === 401) {
@@ -280,7 +285,11 @@ export class MyOrdersComponent {
     this.payingNumber.set(o.number);
     // Ушли со страницы, пока ссылка не пришла, — на оплату не уводим
     this.api.payOrder(o.number, {}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: ({ payment_url }) => this.redirect(payment_url),
+      next: ({ payment_url }) => {
+        if (this.redirect(payment_url)) return;
+        this.payingNumber.set(null);
+        this.toast.error(this.i18n.t('Не удалось открыть страницу оплаты. Попробуйте ещё раз.'));
+      },
       error: (e) => {
         this.payingNumber.set(null);
         this.toast.error(apiErrorMessage(e, this.i18n));

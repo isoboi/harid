@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -185,6 +185,8 @@ export class CheckoutComponent {
   private readonly auth = inject(AuthService);
   private readonly access = inject(OrderAccessStore);
   private readonly redirect = inject(REDIRECT);
+  /** Покупатель ушёл с оформления, не дождавшись ответа. */
+  private left = false;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   readonly cart = inject(CartService);
   readonly minOrder = injectMinOrder();
@@ -219,6 +221,7 @@ export class CheckoutComponent {
   readonly total = computed(() => this.cart.itemsTotal() + this.delivery());
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.left = true));
     const clock = inject(CLOCK);
     // Только в браузере: время сервера и момент рендера не равны времени покупателя
     afterNextRender(() => {
@@ -281,11 +284,13 @@ export class CheckoutComponent {
         const online = o.payment === 'online';
         // SmartPay вернёт на /order/<номер> без токена и телефона — запоминаем, чем открыть заказ
         if (online) this.access.remember(o.number, o.access_token ? { token: o.access_token } : { phone });
+        // Ушедшего на другую страницу на оплату не уводим. Читаем до перехода: он сам уничтожает компонент
+        const url = online && !this.left ? o.payment_url : null;
+        const pay = () => { if (url) this.redirect(url); };
         // Сначала страница заказа: по «Назад» из SmartPay покупатель попадёт на неё, а не в пустое оформление.
-        // Ссылки может не быть — тогда на странице заказа есть «Оплатить»
-        this.router.navigate(['/order', o.number], { queryParams }).then(() => {
-          if (online && o.payment_url) this.redirect(o.payment_url);
-        });
+        // Ссылки может не быть — тогда на странице заказа есть «Оплатить».
+        // false — переход перебит другим; ошибка — страница заказа не загрузилась, оплату это не отменяет
+        this.router.navigate(['/order', o.number], { queryParams }).then((ok) => { if (ok) pay(); }, pay);
       },
       error: (e) => {
         this.busy.set(false);

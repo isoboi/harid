@@ -21,6 +21,14 @@ describe('AuthService', () => {
     expect(localStorage.getItem('harid.token')).toBeNull();
     expect(localStorage.getItem('harid.buyer')).toBeNull();
   });
+  // Общий компьютер: после выхода заказ не должен открываться по запомненному токену или телефону
+  it('logout забывает, чем открывались заказы', () => {
+    const a = TestBed.inject(AuthService);
+    a.setSession(session);
+    localStorage.setItem('harid.orderAccess', JSON.stringify([{ number: 'R-1', token: 'tok-1' }]));
+    a.logout();
+    expect(localStorage.getItem('harid.orderAccess')).toBeNull();
+  });
   it('ready: false до hydrate(), true после', () => {
     const a = TestBed.inject(AuthService);
     expect(a.ready()).toBe(false);
