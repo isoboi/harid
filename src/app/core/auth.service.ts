@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { BrowserStorage } from './browser-storage.service';
 import { Buyer, VerifyResult } from './models';
+import { OrderAccessStore } from './online-payment';
 
 /** Покупатель в хранилище годен, если это объект (не массив) с числовым id. */
 const isBuyer = (v: unknown): v is Buyer => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as Buyer).id === 'number';
@@ -9,6 +10,7 @@ const isBuyer = (v: unknown): v is Buyer => !!v && typeof v === 'object' && !Arr
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly store = inject(BrowserStorage);
+  private readonly orderAccess = inject(OrderAccessStore);
   private loaded = false;
   readonly token = signal<string | null>(null);
   readonly buyer = signal<Buyer | null>(null);
@@ -41,5 +43,6 @@ export class AuthService {
     this.hydrate();
     this.token.set(null); this.buyer.set(null);
     this.store.remove('harid.token'); this.store.remove('harid.buyer');
+    this.orderAccess.clear();
   }
 }

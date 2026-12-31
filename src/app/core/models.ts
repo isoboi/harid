@@ -1,6 +1,8 @@
 /** Модели публичного API витрины (/market/*). Формы совпадают с ответами бэкенда distributor. */
 export interface Category { slug: string; name: string }
-export interface MarketSettings { min_order_amount: number }
+export type PaymentMethod = 'cash' | 'online';
+/** payment_methods старый сервер не отдаёт — тогда только наличные. */
+export interface MarketSettings { min_order_amount: number; payment_methods?: PaymentMethod[] }
 export interface Shop { handle: string; name: string; bio: string; followers: number; district: string | null; rating: number | null; delivered_orders: number; joined_at: string; avatar_color: string; has_fresh: boolean; avatar_url?: string | null; reviews_count?: number; verified?: boolean; direct_url?: string | null }
 /**
  * price null — цену лавка называет в Direct (неподключённая лавка, shop_verified=false).
@@ -13,10 +15,13 @@ export interface OrderCustomer { name: string; phone: string; district: string; 
 export interface OrderLineInput { product_id: number; size?: string; qty: number; price?: number }
 /** Строка 409 «Цена изменилась» (error.changed): цена товара на сервере сейчас. */
 export interface ChangedPrice { product_id: number; price: number; old_price: number | null; promo_ends_at: string | null }
-export interface CreateOrderInput { customer: OrderCustomer; slot: string; payment: 'cash'; lines: OrderLineInput[] }
+export interface CreateOrderInput { customer: OrderCustomer; slot: string; payment: PaymentMethod; lines: OrderLineInput[] }
 export interface OrderLine { product_id: string; shop_handle: string; title: string; price: number; image: string; size: string | null; qty: number }
-/** access_token приходит только в ответе POST /market/orders: им открывают заказ по ссылке без телефона. */
-export interface Order { number: string; access_token?: string; created_at: string; customer: OrderCustomer; slot: string; payment: 'cash'; stage: OrderStage; items_total: number; delivery_total: number; lines: OrderLine[]; shops: { shop_handle: string; status: string }[] }
+/**
+ * access_token приходит только в ответе POST /market/orders: им открывают заказ по ссылке без телефона.
+ * payment_status и payment_url — только у онлайн-заказа; url null — ссылки сейчас нет.
+ */
+export interface Order { number: string; access_token?: string; created_at: string; customer: OrderCustomer; slot: string; payment: PaymentMethod; payment_status?: 'pending' | 'paid'; payment_url?: string | null; stage: OrderStage; items_total: number; delivery_total: number; lines: OrderLine[]; shops: { shop_handle: string; status: string }[] }
 /** Покупатель как его отдаёт бэкенд (mapBuyer): name может быть пустым. */
 export interface Buyer { id: number; phone: string; name: string | null }
 export interface VerifyResult { token: string; buyer: Buyer; is_new: boolean }

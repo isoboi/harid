@@ -8,6 +8,8 @@ export interface MinOrder {
   min: WritableSignal<number>;
   /** Сколько не хватает; 0 — можно оформлять. */
   missing: Signal<number>;
+  /** Из тех же настроек: сервер предлагает онлайн-оплату. */
+  online: Signal<boolean>;
 }
 
 /**
@@ -18,9 +20,13 @@ export function injectMinOrder(): MinOrder {
   const cart = inject(CartService);
   const destroyRef = inject(DestroyRef);
   const min = signal(0);
+  const online = signal(false);
   inject(MarketApi).settings().pipe(takeUntilDestroyed(destroyRef)).subscribe({
-    next: (s) => min.set(Number(s?.min_order_amount) || 0),
+    next: (s) => {
+      min.set(Number(s?.min_order_amount) || 0);
+      online.set(!!s?.payment_methods?.includes('online'));
+    },
     error: () => undefined,
   });
-  return { min, missing: computed(() => Math.max(0, min() - cart.itemsTotal())) };
+  return { min, online, missing: computed(() => Math.max(0, min() - cart.itemsTotal())) };
 }

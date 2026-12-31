@@ -11,7 +11,7 @@ export class MarketApi {
   private readonly base = `${environment.apiUrl}/market`;
 
   categories(): Observable<Category[]> { return this.http.get<Category[]>(`${this.base}/categories`); }
-  /** Настройки витрины: минимальная сумма заказа. */
+  /** Настройки витрины: минимальная сумма заказа и способы оплаты. */
   settings(): Observable<MarketSettings> { return this.http.get<MarketSettings>(`${this.base}/settings`); }
   shops(): Observable<Shop[]> { return this.http.get<Shop[]>(`${this.base}/shops`); }
   shop(handle: string): Observable<Shop> { return this.http.get<Shop>(`${this.base}/shops/${encodeURIComponent(handle)}`); }
@@ -49,6 +49,13 @@ export class MarketApi {
    */
   cancelOrder(number: string, body: { phone?: string; reason?: string } = {}): Observable<Order> {
     return this.http.post<Order>(`${this.base}/orders/${encodeURIComponent(number)}/cancel`, body);
+  }
+  /**
+   * Ссылка на оплату онлайн-заказа; 409 — оплачен, отменён или уже взяты наличные.
+   * Владелец — по токену, телефону или Bearer, как у order().
+   */
+  payOrder(number: string, body: { phone?: string; token?: string } = {}): Observable<{ payment_url: string }> {
+    return this.http.post<{ payment_url: string }>(`${this.base}/orders/${encodeURIComponent(number)}/pay`, body);
   }
   /** Отзывы по товару или по лавке; пустые значения в query не уходят. */
   reviews(q: ReviewQuery): Observable<Review[]> {

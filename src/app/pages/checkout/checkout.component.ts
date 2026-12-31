@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -11,6 +11,8 @@ import { CLOCK } from '../../core/clock';
 import { I18n, TPipe } from '../../core/i18n';
 import { MarketApi } from '../../core/market-api.service';
 import { injectMinOrder } from '../../core/min-order';
+import { PaymentMethod } from '../../core/models';
+import { OrderAccessStore, REDIRECT } from '../../core/online-payment';
 import { PHONE_PATTERN, phone9 } from '../../core/phone';
 import { IconComponent } from '../../shared/icon.component';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -119,18 +121,32 @@ export function readLastAddress(v: unknown): Partial<LastAddress> {
                 <textarea id="co-comment" class="field-control" formControlName="comment" rows="2" maxlength="500"></textarea>
               </div>
             </fieldset>
+            <!-- Выбор есть, только когда сервер предлагает онлайн; иначе оформление как было -->
+            @if (minOrder.online()) {
+              <fieldset>
+                <legend>{{ 'Как оплатить' | t }}</legend>
+                <div class="grid two">
+                  <label class="method"><input type="radio" name="payment" value="cash" [checked]="payment() === 'cash'" (change)="payment.set('cash')" />{{ 'Наличными курьеру' | t }}</label>
+                  <label class="method"><input type="radio" name="payment" value="online" [checked]="payment() === 'online'" (change)="payment.set('online')" />{{ 'Онлайн через SmartPay' | t }}</label>
+                </div>
+              </fieldset>
+            }
           </div>
           <aside class="summary side">
             <dl>
               <div><dt>{{ 'Товары, {n} шт.' | t: { n: cart.count() } }}</dt><dd>{{ cart.itemsTotal() | money }}</dd></div>
               <div><dt>{{ cart.groups().length > 1 ? ('Доставка ({n} {shops})' | t: { n: cart.groups().length, shops: i18n.plural(cart.groups().length, shopForms) }) : ('Доставка' | t) }}</dt><dd>{{ delivery() | money }}</dd></div>
-              <div class="total"><dt>{{ 'Итого наличными курьеру' | t }}</dt><dd>{{ total() | money }}</dd></div>
+              <div class="total"><dt>{{ (online() ? 'Итого к оплате онлайн' : 'Итого наличными курьеру') | t }}</dt><dd>{{ total() | money }}</dd></div>
             </dl>
-            <p class="cash promise" data-test="cash-promise"><app-icon name="banknote" [size]="20" /><span>{{ 'Оплата наличными курьеру · без предоплаты · проверяете товар при курьере' | t }}</span></p>
+            @if (online()) {
+              <p class="cash promise" data-test="online-promise"><app-icon name="shield-check" [size]="20" /><span>{{ 'После оформления откроется страница оплаты SmartPay' | t }}</span></p>
+            } @else {
+              <p class="cash promise" data-test="cash-promise"><app-icon name="banknote" [size]="20" /><span>{{ 'Оплата наличными курьеру · без предоплаты · проверяете товар при курьере' | t }}</span></p>
+            }
             @if (error()) { <p class="field-error err" role="alert">{{ error() }}</p> }
             @if (missing()) { <p class="min-order" data-test="min-order">{{ 'Минимальный заказ {min} — добавьте ещё на {missing}' | t: { min: (minOrder.min() | money), missing: (missing() | money) } }}</p> }
             <!-- Неверная форма кнопку не отключает: она объясняет себя ошибками под полями. Отключает только минимум заказа -->
-            <button class="btn submit" type="submit" [disabled]="busy() || missing() > 0">@if (busy()) { {{ 'Отправляем…' | t }} } @else { {{ 'Заказать — {total} наличными курьеру' | t: { total: (total() | money) } }} }</button>
+            <button class="btn submit" type="submit" [disabled]="busy() || missing() > 0">@if (busy()) { {{ 'Отправляем…' | t }} } @else if (online()) { {{ 'Заказать и оплатить {total}' | t: { total: (total() | money) } }} } @else { {{ 'Заказать — {total} наличными курьеру' | t: { total: (total() | money) } }} }</button>
           </aside>
         </form>
       }
@@ -151,6 +167,9 @@ export function readLastAddress(v: unknown): Partial<LastAddress> {
     .promise { margin-top: 20px; font-size: 14px }
     .err { margin-top: 12px }
     .min-order { margin-top: 12px; font-size: 14px; font-weight: 500 }
+    .method { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 1px solid var(--color-line); border-radius: 10px; font-weight: 500; cursor: pointer }
+    .method:has(input:checked) { border-color: var(--color-ink) }
+    .method input { width: 18px; height: 18px; accent-color: var(--color-lapis) }
     /* Заглушка загрузки: легенда 20px, подпись 14px и поле 48px — как у настоящих полей */
     .skel-set { display: flex; flex-direction: column; gap: 16px }
     .legend-skel { width: 140px; height: 20px; margin-block: 5px 11px }
@@ -164,6 +183,10 @@ export class CheckoutComponent {
   private readonly router = inject(Router);
   private readonly store = inject(BrowserStorage);
   private readonly auth = inject(AuthService);
+  private readonly access = inject(OrderAccessStore);
+  private readonly redirect = inject(REDIRECT);
+  /** Покупатель ушёл с оформления, не дождавшись ответа. */
+  private left = false;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   readonly cart = inject(CartService);
   readonly minOrder = injectMinOrder();
@@ -180,6 +203,9 @@ export class CheckoutComponent {
   /** На сервере и в первом рендере — все слоты; по часам Душанбе фильтруем только после гидратации. */
   readonly slots = signal<string[]>(SLOTS);
   readonly busy = signal(false);
+  readonly payment = signal<PaymentMethod>('cash');
+  /** Платим онлайн: выбрано и сервер это предлагает. */
+  readonly online = computed(() => this.minOrder.online() && this.payment() === 'online');
   readonly error = signal('');
   readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
@@ -195,6 +221,7 @@ export class CheckoutComponent {
   readonly total = computed(() => this.cart.itemsTotal() + this.delivery());
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.left = true));
     const clock = inject(CLOCK);
     // Только в браузере: время сервера и момент рендера не равны времени покупателя
     afterNextRender(() => {
@@ -244,7 +271,7 @@ export class CheckoutComponent {
     this.busy.set(true); this.error.set('');
     this.api.placeOrder({
       customer: { name: v.name.trim(), phone, district: v.district, address: v.address.trim(), ...(v.comment.trim() ? { comment: v.comment.trim() } : {}) },
-      slot: v.slot, payment: 'cash', lines: this.cart.toOrderLines(),
+      slot: v.slot, payment: this.online() ? 'online' : 'cash', lines: this.cart.toOrderLines(),
     }).subscribe({
       next: (o) => {
         this.cart.clear();
@@ -254,7 +281,16 @@ export class CheckoutComponent {
         // fresh=1 — страница заказа покажет благодарность и следующие шаги; переживает перезагрузку.
         // Телефона в адресе нет: заказ открывается токеном. Старый бэкенд токен не отдаёт — тогда по телефону.
         const queryParams = o.access_token ? { t: o.access_token, fresh: 1 } : { phone, fresh: 1 };
-        this.router.navigate(['/order', o.number], { queryParams });
+        const online = o.payment === 'online';
+        // SmartPay вернёт на /order/<номер> без токена и телефона — запоминаем, чем открыть заказ
+        if (online) this.access.remember(o.number, o.access_token ? { token: o.access_token } : { phone });
+        // Ушедшего на другую страницу на оплату не уводим. Читаем до перехода: он сам уничтожает компонент
+        const url = online && !this.left ? o.payment_url : null;
+        const pay = () => { if (url) this.redirect(url); };
+        // Сначала страница заказа: по «Назад» из SmartPay покупатель попадёт на неё, а не в пустое оформление.
+        // Ссылки может не быть — тогда на странице заказа есть «Оплатить».
+        // false — переход перебит другим; ошибка — страница заказа не загрузилась, оплату это не отменяет
+        this.router.navigate(['/order', o.number], { queryParams }).then((ok) => { if (ok) pay(); }, pay);
       },
       error: (e) => {
         this.busy.set(false);

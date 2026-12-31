@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, HostListener, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { apiErrorMessage } from '../../core/api-error';
@@ -7,7 +8,9 @@ import { AuthService } from '../../core/auth.service';
 import { dayMonth, stageLabel } from '../../core/checkout-options';
 import { I18n, TPipe } from '../../core/i18n';
 import { MarketApi } from '../../core/market-api.service';
+import { partlyCancelled, paymentState, REDIRECT } from '../../core/online-payment';
 import { RepeatOrderService } from '../../core/repeat-order.service';
+import { ToastService } from '../../core/toast.service';
 import { MarketReturn, Order, OrderStage, ReturnableOrder, Reviewable } from '../../core/models';
 import { IconComponent } from '../../shared/icon.component';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -16,8 +19,8 @@ import { MoneyPipe } from '../../shared/money.pipe';
 const THUMBS = 4;
 const ACTIVE: OrderStage[] = ['placed', 'assembling', 'in_delivery'];
 
-/** Что по заказу ждёт покупателя: возврат в работе, срок возврата, неоценённые товары. */
-type Hint = { kind: 'return' | 'deadline' | 'rate'; text: string };
+/** Что по заказу ждёт покупателя: оплата онлайн, возврат в работе, срок возврата, неоценённые товары. */
+type Hint = { kind: 'paid' | 'due' | 'return' | 'deadline' | 'rate'; text: string };
 
 /** Короткие статусы возврата для строки списка (ключи словаря); подробности — на странице заказа. */
 const RETURN_HINT: Record<MarketReturn['status'], string> = {
@@ -103,8 +106,19 @@ const RETURN_HINT: Record<MarketReturn['status'], string> = {
                     </div>
                   </a>
                   <!-- Вне ссылки на заказ: кнопка внутри <a> недопустима и перехватывала бы переход -->
-                  @if (o.stage === 'delivered' || o.stage === 'cancelled') {
-                    <button type="button" class="repeat" data-test="repeat" [disabled]="repeatingNumber() === o.number" (click)="repeat(o)">{{ repeatingNumber() === o.number ? ('Добавляем…' | t) : ('Повторить заказ' | t) }}</button>
+                  @if (paymentState(o) === 'due' || o.stage === 'delivered' || o.stage === 'cancelled') {
+                    <div class="row-actions">
+                      @if (paymentState(o) === 'due') {
+                        <button type="button" class="row-action" data-test="pay" [disabled]="payingNumber() === o.number" (click)="pay(o)">
+                          @if (payingNumber() === o.number) { {{ 'Открываем оплату…' | t }} }
+                          @else if (partlyCancelled(o)) { {{ 'Оплатить' | t }} }
+                          @else { {{ 'Оплатить {sum}' | t: { sum: (o.items_total + o.delivery_total | money) } }} }
+                        </button>
+                      }
+                      @if (o.stage === 'delivered' || o.stage === 'cancelled') {
+                        <button type="button" class="row-action" data-test="repeat" [disabled]="repeatingNumber() === o.number" (click)="repeat(o)">{{ repeatingNumber() === o.number ? ('Добавляем…' | t) : ('Повторить заказ' | t) }}</button>
+                      }
+                    </div>
                   }
                 </li>
               }
@@ -144,6 +158,7 @@ const RETURN_HINT: Record<MarketReturn['status'], string> = {
     .hints { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 8px }
     .hint { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 9999px; background: var(--color-mist); font-size: 13px; font-weight: 600; color: var(--color-ink) }
     .hint[data-kind='deadline'] { color: var(--color-lapis) }
+    .hint[data-kind='due'] { color: var(--color-anor) }
     .hint app-icon { display: inline-flex; color: var(--color-saffron) }
     .end { display: flex; align-items: center; gap: 4px; padding-top: 20px }
     .sum { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap }
@@ -156,12 +171,13 @@ const RETURN_HINT: Record<MarketReturn['status'], string> = {
       .end { grid-column: 2; grid-row: 2; padding-top: 0 }
       .what { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical }
     }
-    /* «Повторить заказ» под строкой, текст выровнен по началу текста строки (после превью) */
-    .repeat { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0 8px 248px; padding: 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--color-lapis); cursor: pointer }
-    @media (hover: hover) { .repeat:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px } }
-    .repeat:focus-visible { outline: 2px solid var(--color-lapis); outline-offset: 0 }
-    .repeat:disabled { color: var(--color-ink-soft); cursor: default }
-    @media (max-width: 639.98px) { .repeat { margin-left: -8px } }
+    /* Кнопки под строкой («Оплатить», «Повторить заказ»), текст выровнен по началу текста строки (после превью) */
+    .row-actions { display: flex; flex-wrap: wrap; column-gap: 8px; margin: -12px 0 8px 248px }
+    .row-action { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; font-weight: 700; color: var(--color-lapis); cursor: pointer }
+    @media (hover: hover) { .row-action:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px } }
+    .row-action:focus-visible { outline: 2px solid var(--color-lapis); outline-offset: 0 }
+    .row-action:disabled { color: var(--color-ink-soft); cursor: default }
+    @media (max-width: 639.98px) { .row-actions { margin-left: -8px } }
     /* Заглушка: на фоне mist превью обведены как настоящие, строки текста — по их высоте */
     .thumb.skel { border-radius: 12px }
     .top-skel { width: 140px; margin-block: 3px }
@@ -176,6 +192,13 @@ export class MyOrdersComponent {
   private readonly router = inject(Router);
   private readonly repeater = inject(RepeatOrderService);
   private readonly i18n = inject(I18n);
+  private readonly toast = inject(ToastService);
+  private readonly redirect = inject(REDIRECT);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly paymentState = paymentState;
+  readonly partlyCancelled = partlyCancelled;
+  /** Номер заказа, для которого открываем оплату. */
+  readonly payingNumber = signal<string | null>(null);
   readonly orders = signal<Order[]>([]);
   /** Номер заказа, который сейчас повторяется; один повтор за раз. */
   readonly repeatingNumber = signal<string | null>(null);
@@ -200,6 +223,10 @@ export class MyOrdersComponent {
   readonly hints = computed(() => {
     const map = new Map<string, Hint[]>();
     const add = (n: string | null, h: Hint) => { if (n) map.set(n, [...(map.get(n) ?? []), h]); };
+    for (const o of this.orders()) {
+      const pay = paymentState(o);
+      if (pay) add(o.number, { kind: pay, text: pay === 'paid' ? this.i18n.t('Оплачен онлайн') : this.i18n.t('Ожидает оплаты') });
+    }
     // Свежий возврат по заказу важнее старых: список приходит новыми сверху
     const seen = new Set<string>();
     for (const r of this.returns()) {
@@ -229,23 +256,55 @@ export class MyOrdersComponent {
           this.router.navigate(['/login'], { queryParams: { return: '/me/orders' } });
           return;
         }
-        this.api.myOrders().subscribe({
-          next: (o) => { this.orders.set(o); this.loaded.set(true); },
-          error: (e) => {
-            // 401: интерцептор уже вышел из аккаунта — отправляем на вход, а не показываем ошибку.
-            if (e instanceof HttpErrorResponse && e.status === 401) {
-              this.router.navigate(['/login'], { queryParams: { return: '/me/orders' } });
-              return;
-            }
-            this.error.set(apiErrorMessage(e, this.i18n));
-          },
-        });
+        this.loadOrders();
         // Подсказки к строкам — необязательны: ошибка любого из списков просто убирает их
         this.api.myReturns().subscribe({ next: (l) => this.returns.set(l), error: () => undefined });
         this.api.returnable().subscribe({ next: (l) => this.returnable.set(l), error: () => undefined });
         this.api.reviewable().subscribe({ next: (l) => this.reviewable.set(l), error: () => undefined });
       });
     });
+  }
+
+  private loadOrders(): void {
+    this.api.myOrders().subscribe({
+      next: (o) => { this.orders.set(o); this.loaded.set(true); this.error.set(''); },
+      error: (e) => {
+        // 401: интерцептор уже вышел из аккаунта — отправляем на вход, а не показываем ошибку.
+        if (e instanceof HttpErrorResponse && e.status === 401) {
+          this.router.navigate(['/login'], { queryParams: { return: '/me/orders' } });
+          return;
+        }
+        this.error.set(apiErrorMessage(e, this.i18n));
+      },
+    });
+  }
+
+  /** Ссылка на оплату и переход на SmartPay; владельца сервер узнаёт по Bearer. */
+  pay(o: Order): void {
+    if (this.payingNumber()) return;
+    this.payingNumber.set(o.number);
+    // Ушли со страницы, пока ссылка не пришла, — на оплату не уводим
+    this.api.payOrder(o.number, {}).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: ({ payment_url }) => {
+        if (this.redirect(payment_url)) return;
+        this.payingNumber.set(null);
+        this.toast.error(this.i18n.t('Не удалось открыть страницу оплаты. Попробуйте ещё раз.'));
+      },
+      error: (e) => {
+        this.payingNumber.set(null);
+        this.toast.error(apiErrorMessage(e, this.i18n));
+        // 409: уже оплачен, отменён или взяты наличные — список устарел
+        if (e instanceof HttpErrorResponse && e.status === 409) this.loadOrders();
+      },
+    });
+  }
+
+  /** «Назад» из SmartPay может вернуть страницу из bfcache: кнопка занята, а статус устарел. */
+  @HostListener('window:pageshow', ['$event'])
+  restored(e: PageTransitionEvent): void {
+    if (!e.persisted || !this.loaded()) return;
+    this.payingNumber.set(null);
+    this.loadOrders();
   }
 
   day(iso: string): string { return dayMonth(iso, this.i18n); }

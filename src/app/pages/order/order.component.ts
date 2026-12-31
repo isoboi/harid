@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -12,6 +12,7 @@ import { I18n, TPipe } from '../../core/i18n';
 import { MarketApi } from '../../core/market-api.service';
 import { RepeatOrderService } from '../../core/repeat-order.service';
 import { Order, OrderLine, OrderStage, Reviewable } from '../../core/models';
+import { OrderAccessStore, partlyCancelled, paymentState, REDIRECT } from '../../core/online-payment';
 import { PHONE_PATTERN, phone9 } from '../../core/phone';
 import { ToastService } from '../../core/toast.service';
 import { IconComponent } from '../../shared/icon.component';
@@ -80,8 +81,12 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
             @empty { <li>{{ 'Лавка позвонит, чтобы подтвердить заказ' | t }}</li> }
             <li>{{ 'Курьер привезёт: {slot}' | t: { slot: slot(o) } }}</li>
             <!-- Сумма жирным внутри фразы: перевод делится по {sum}, порядок слов — как в языке страницы -->
-            <li>{{ cashNote[0] }}<b>{{ o.items_total + o.delivery_total | money }}</b>{{ cashNote[1] }}</li>
-            <li>{{ 'Проверьте товар при курьере — не подошло, не берёте' | t }}</li>
+            @if (o.payment !== 'online') { <li>{{ cashNote[0] }}<b>{{ o.items_total + o.delivery_total | money }}</b>{{ cashNote[1] }}</li> }
+            @else if (payState() === 'paid') { <li>{{ 'Оплата получена — наличные курьеру не нужны' | t }}</li> }
+            @else if (payState() === 'due') { <li>{{ 'Оплатите заказ онлайн — кнопка ниже' | t }}</li> }
+            <!-- После оплаты онлайн «не берёте» неправда: деньги уже ушли -->
+            @if (o.payment === 'online') { <li>{{ 'Проверьте товар при курьере' | t }}</li> }
+            @else { <li>{{ 'Проверьте товар при курьере — не подошло, не берёте' | t }}</li> }
           </ul>
         </section>
       } @else {
@@ -97,6 +102,22 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
         <ol class="steps" [attr.aria-label]="'Этапы заказа' | t">@for (s of steps; track s) {
           <li [class.done]="reached(o.stage, s)" [class.now]="o.stage === s" [attr.aria-current]="o.stage === s ? 'step' : null">{{ label(s) }}</li>
         }</ol>
+      }
+      @if (payState(); as state) {
+        <div class="payment" data-test="payment">
+          <p class="payment-status">
+            @if (state === 'paid') { <app-icon name="circle-check" [size]="20" /> }
+            {{ (state === 'paid' ? 'Оплачен онлайн' : 'Ожидает оплаты') | t }}
+          </p>
+          @if (state === 'due') {
+            <button type="button" class="btn" data-test="pay" [disabled]="paying()" (click)="pay(o)">
+              @if (paying()) { {{ 'Открываем оплату…' | t }} }
+              @else if (partlyCancelled(o)) { {{ 'Оплатить' | t }} }
+              @else { {{ 'Оплатить {sum}' | t: { sum: (o.items_total + o.delivery_total | money) } }} }
+            </button>
+          }
+          @if (payError()) { <p class="field-error" role="alert" data-test="pay-error">{{ payError() }}</p> }
+        </div>
       }
       <div class="layout">
         <div class="main">
@@ -140,7 +161,15 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
             <dl>
               <div class="row"><dt>{{ 'Товары' | t }}</dt><dd>{{ o.items_total | money }}</dd></div>
               <div class="row"><dt>{{ 'Доставка' | t }}</dt><dd>{{ o.delivery_total | money }}</dd></div>
-              <div class="row total"><dt>{{ (o.stage === 'delivered' ? 'Оплачено' : 'Наличными курьеру') | t }}</dt><dd>{{ o.items_total + o.delivery_total | money }}</dd></div>
+              <div class="row total"><dt>
+                <!-- Часть лавок отменила: к оплате и оплачено меньше этой суммы -->
+                @if (o.payment === 'online' && partlyCancelled(o)) { {{ 'Сумма заказа' | t }} }
+                @else if (payState() === 'paid') { {{ 'Оплачено онлайн' | t }} }
+                @else if (payState() === 'due') { {{ 'К оплате онлайн' | t }} }
+                @else if (o.stage === 'delivered') { {{ 'Оплачено' | t }} }
+                @else if (o.payment === 'online') { {{ 'Итого' | t }} }
+                @else { {{ 'Наличными курьеру' | t }} }
+              </dt><dd>{{ o.items_total + o.delivery_total | money }}</dd></div>
             </dl>
           </div>
           <!-- Отмена — только пока ни одна лавка не начала собирать; дальше — через лавку -->
@@ -238,6 +267,10 @@ type Source = { kind: 'fetch'; number: string; opts: OrderQuery } | { kind: 'wai
     .sub { margin-top: 4px; color: var(--color-ink-soft) }
     /* Состав слева, доставка и сумма справа; на телефоне сумма уходит под состав */
     .layout { margin-top: 32px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 48px; align-items: start }
+    .payment { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 20px; padding: 16px; border: 1px solid var(--color-line); border-radius: 14px }
+    .payment-status { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: 17px; font-weight: 700 }
+    .payment-status app-icon { color: var(--color-lapis) }
+    .payment .field-error { flex-basis: 100% }
     .side { position: sticky; top: 96px }
     @media (max-width: 899.98px) { .layout { grid-template-columns: minmax(0, 1fr); gap: 32px } .side { position: static } }
     .shop + .shop { margin-top: 32px }
@@ -291,6 +324,8 @@ export class OrderComponent {
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly access = inject(OrderAccessStore);
+  private readonly redirect = inject(REDIRECT);
   private readonly i18n = inject(I18n);
   /** «Приготовьте {sum} наличными» до суммы и после неё: сумма в шаблоне — жирным. */
   readonly cashNote = this.i18n.t('Приготовьте {sum} наличными').split('{sum}');
@@ -320,6 +355,14 @@ export class OrderComponent {
     phone: ['', [Validators.required, Validators.pattern(PHONE_PATTERN)]],
   });
   private current: Subscription | null = null;
+  /** Чем открыт показанный заказ — этим же перезапрашиваем его и просим ссылку на оплату. */
+  private opened: OrderQuery = {};
+
+  readonly partlyCancelled = partlyCancelled;
+  readonly payState = computed(() => { const o = this.order(); return o ? paymentState(o) : null; });
+  readonly paying = signal(false);
+  readonly payError = signal('');
+  private paySub: Subscription | null = null;
 
   /**
    * Токен важнее телефона; без них ждём гидратацию auth и идём по Bearer.
@@ -332,6 +375,9 @@ export class OrderComponent {
     if (t) return { kind: 'fetch', number, opts: { token: t } };
     if (phone) return { kind: 'fetch', number, opts: { phone } };
     if (!this.auth.ready()) return { kind: 'wait' };
+    // Возврат из SmartPay: в адресе только номер заказа
+    const saved = this.access.get(number);
+    if (saved) return { kind: 'fetch', number, opts: saved };
     return this.auth.loggedIn() ? { kind: 'fetch', number, opts: {} } : { kind: 'lookup', number };
   }, { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) });
 
@@ -406,10 +452,44 @@ export class OrderComponent {
       },
     });
   }
-  /** Повторить текущий запрос заказа (после 409 этап на сервере уже другой). */
+  /** Перечитать показанный заказ: после 409 он на сервере уже другой. */
   private refresh(): void {
-    const src = this.source();
-    if (src.kind === 'fetch') this.load(src.number, src.opts);
+    const o = this.order();
+    if (o) this.load(o.number, this.opened);
+  }
+
+  /** Ссылка на оплату и переход на SmartPay. */
+  pay(o: Order): void {
+    if (this.paying()) return;
+    this.paying.set(true);
+    this.payError.set('');
+    // Открыт по Bearer — подтверждаемся телефоном из заказа, как при отмене
+    const credentials = this.opened.token || this.opened.phone ? this.opened : { phone: phone9(o.customer.phone) };
+    this.paySub = this.api.payOrder(o.number, credentials).subscribe({
+      next: ({ payment_url }) => {
+        // SmartPay вернёт на /order/<номер> без токена и телефона
+        this.access.remember(o.number, credentials);
+        if (this.redirect(payment_url)) return;
+        this.paying.set(false);
+        this.payError.set(this.i18n.t('Не удалось открыть страницу оплаты. Попробуйте ещё раз.'));
+      },
+      error: (e) => {
+        this.paying.set(false);
+        // 409: уже оплачен, отменён или взяты наличные — причина и свежий заказ
+        if (e instanceof HttpErrorResponse && e.status === 409) {
+          this.toast.error(apiErrorMessage(e, this.i18n));
+          this.refresh();
+          return;
+        }
+        this.payError.set(apiErrorMessage(e, this.i18n));
+      },
+    });
+  }
+
+  /** «Назад» из SmartPay может вернуть страницу из bfcache: кнопка занята, а статус устарел. */
+  @HostListener('window:pageshow', ['$event'])
+  restored(e: PageTransitionEvent): void {
+    if (e.persisted) this.refresh();
   }
   /** «Сегодня, 18:00–21:00» → «17 ноября, 18:00–21:00» (по-таджикски «17 ноябр, …») относительно даты заказа. */
   slot(o: Order): string { return slotWithDate(o.slot, o.created_at, this.i18n); }
@@ -430,7 +510,8 @@ export class OrderComponent {
       const o = this.order();
       title.setTitle(o ? this.i18n.t('Заказ {number} — Amu Market', { number: o.number }) : this.lookup() ? this.i18n.t('Найти заказ — Amu Market') : this.i18n.t('Заказ — Amu Market'));
     });
-    inject(DestroyRef).onDestroy(() => this.current?.unsubscribe());
+    // Ушли со страницы, пока ссылка на оплату не пришла, — на оплату не уводим
+    inject(DestroyRef).onDestroy(() => { this.current?.unsubscribe(); this.paySub?.unsubscribe(); });
   }
 
   bad(field: 'number' | 'phone'): boolean {
@@ -464,6 +545,9 @@ export class OrderComponent {
     this.current = null;
     this.reviewables.set([]);
     this.order.set(null);
+    this.paySub?.unsubscribe();
+    this.paying.set(false);
+    this.payError.set('');
     this.error.set('');
     this.lookup.set(false);
     this.closeCancel();
@@ -478,6 +562,7 @@ export class OrderComponent {
 
   private load(number: string, opts: OrderQuery): void {
     this.reset();
+    this.opened = opts;
     this.current = this.api.order(number, opts).subscribe({
       next: (o) => { this.order.set(o); this.loadReviewables(o); },
       error: (e) => {
