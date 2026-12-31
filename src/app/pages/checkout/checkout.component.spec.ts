@@ -7,6 +7,7 @@ import { MarketApi } from '../../core/market-api.service';
 import { CartService } from '../../core/cart.service';
 import { AuthService } from '../../core/auth.service';
 import { CLOCK } from '../../core/clock';
+import { OrderAccessStore, REDIRECT } from '../../core/online-payment';
 import { LANG_COOKIE, LANG_DICT } from '../../core/i18n';
 import { TG } from '../../i18n/tg';
 
@@ -351,5 +352,113 @@ describe('CheckoutComponent по-таджикски', () => {
     f.componentInstance.form.patchValue({ name: 'Фаррух', phone: '93 111 00 02', address: 'кӯчаи Рӯдакӣ 10', slot: 'Завтра, 14:00–18:00' });
     f.componentInstance.submit();
     expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ slot: 'Завтра, 14:00–18:00', customer: expect.objectContaining({ district: 'Сино', address: 'кӯчаи Рӯдакӣ 10' }) }));
+  });
+});
+
+describe('CheckoutComponent: способ оплаты', () => {
+  beforeEach(() => localStorage.clear());
+  const METHODS = ['cash', 'online'];
+  const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim();
+
+  async function open(placeOrder: jest.Mock, settings: object = { payment_methods: METHODS }) {
+    const redirect = jest.fn();
+    await TestBed.configureTestingModule({
+      imports: [CheckoutComponent],
+      providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder, settings: () => of({ min_order_amount: 0, ...settings }) } }, { provide: CLOCK, useValue: () => MORNING }, { provide: REDIRECT, useValue: redirect }],
+    }).compileComponents();
+    TestBed.inject(CartService).hydrate();
+    TestBed.inject(AuthService).hydrate();
+    TestBed.inject(CartService).add(product, null, 2);
+    const f = TestBed.createComponent(CheckoutComponent);
+    f.detectChanges();
+    const c = f.componentInstance;
+    c.form.setValue({ name: 'Фаррух', phone: '93 111 00 02', district: 'Сино', address: 'ул. Рудаки 10', comment: '', slot: 'Сегодня, 18:00–21:00' });
+    const el = f.nativeElement as HTMLElement;
+    const nav = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const radio = (v: string) => el.querySelector<HTMLInputElement>(`input[type="radio"][value="${v}"]`);
+    const choose = (v: string) => { radio(v)!.click(); f.detectChanges(); };
+    const button = () => text(el.querySelector('button[type="submit"]'));
+    const submit = async () => { c.submit(); await new Promise((r) => setTimeout(r)); f.detectChanges(); };
+    return { f, c, el, nav, redirect, radio, choose, button, submit };
+  }
+  const placed = (extra: object = {}) => jest.fn(() => of({ number: 'R-1', access_token: 'tok-1', payment: 'online', payment_status: 'pending', payment_url: 'https://pay.test/i/1', ...extra }));
+
+  it.each([['только наличные', { payment_methods: ['cash'] }], ['старый сервер без payment_methods', {}]])('%s — выбора нет, всё как раньше', async (_n, settings) => {
+    const { el, button } = await open(jest.fn(), settings);
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
+    expect(el.querySelectorAll('fieldset').length).toBe(2);
+    expect(button()).toBe('Заказать — 655 смн наличными курьеру');
+  });
+
+  it('сервер предлагает онлайн — выбор «Как оплатить», по умолчанию наличные', async () => {
+    const { el, radio, button } = await open(jest.fn());
+    expect(Array.from(el.querySelectorAll('legend')).map(text)).toEqual(['Кто получит', 'Куда и когда', 'Как оплатить']);
+    expect(radio('cash')!.checked).toBe(true);
+    expect(radio('online')!.checked).toBe(false);
+    expect(button()).toBe('Заказать — 655 смн наличными курьеру');
+  });
+
+  it('выбрали онлайн — подписи и кнопка не обещают наличные', async () => {
+    const { el, choose, button } = await open(jest.fn());
+    choose('online');
+    expect(button()).toBe('Заказать и оплатить 655 смн');
+    expect(text(el.querySelector('.total dt'))).toBe('Итого к оплате онлайн');
+    expect(text(el.querySelector('[data-test="cash-promise"]'))).toBeUndefined();
+    expect(text(el.querySelector('[data-test="online-promise"]'))).toBe('После оформления откроется страница оплаты SmartPay');
+    choose('cash');
+    expect(button()).toBe('Заказать — 655 смн наличными курьеру');
+    expect(el.querySelector('[data-test="cash-promise"]')).not.toBeNull();
+  });
+
+  it('онлайн: заказ с payment online, затем страница заказа и переход на оплату', async () => {
+    const placeOrder = placed();
+    const { choose, submit, nav, redirect } = await open(placeOrder);
+    choose('online');
+    await submit();
+    expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ payment: 'online' }));
+    // Сначала страница заказа: по «Назад» из SmartPay покупатель попадёт на неё, а не в пустое оформление
+    expect(nav).toHaveBeenCalledWith(['/order', 'R-1'], { queryParams: { t: 'tok-1', fresh: 1 } });
+    expect(redirect).toHaveBeenCalledWith('https://pay.test/i/1');
+    expect(nav.mock.invocationCallOrder[0]).toBeLessThan(redirect.mock.invocationCallOrder[0]);
+    // SmartPay вернёт на /order/R-1 без токена
+    expect(TestBed.inject(OrderAccessStore).get('R-1')).toEqual({ token: 'tok-1' });
+  });
+
+  it('SmartPay не дал ссылку — остаёмся на странице заказа, доступ всё равно запомнен', async () => {
+    const { choose, submit, nav, redirect } = await open(placed({ payment_url: null }));
+    choose('online');
+    await submit();
+    expect(nav).toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(TestBed.inject(OrderAccessStore).get('R-1')).toEqual({ token: 'tok-1' });
+  });
+
+  it('без access_token доступ запоминается по телефону', async () => {
+    const { choose, submit } = await open(placed({ access_token: undefined }));
+    choose('online');
+    await submit();
+    expect(TestBed.inject(OrderAccessStore).get('R-1')).toEqual({ phone: '931110002' });
+  });
+
+  it('наличный заказ при доступном онлайне: без перехода на оплату и без записи доступа', async () => {
+    const placeOrder = jest.fn(() => of({ number: 'R-1', access_token: 'tok-1', payment: 'cash' }));
+    const { submit, redirect } = await open(placeOrder);
+    await submit();
+    expect(placeOrder).toHaveBeenCalledWith(expect.objectContaining({ payment: 'cash' }));
+    expect(redirect).not.toHaveBeenCalled();
+    expect(TestBed.inject(OrderAccessStore).get('R-1')).toBeNull();
+  });
+
+  it('400 «онлайн недоступен» — сообщение сервера, можно выбрать наличные', async () => {
+    const message = 'Не все лавки из корзины принимают оплату онлайн — выберите оплату наличными';
+    const placeOrder = jest.fn(() => throwError(() => new HttpErrorResponse({ status: 400, error: { error: { message } } })));
+    const { el, choose, submit, button, redirect } = await open(placeOrder);
+    choose('online');
+    await submit();
+    expect(el.textContent).toContain(message);
+    expect(TestBed.inject(CartService).count()).toBe(2);
+    expect(redirect).not.toHaveBeenCalled();
+    choose('cash');
+    expect(button()).toBe('Заказать — 655 смн наличными курьеру');
   });
 });

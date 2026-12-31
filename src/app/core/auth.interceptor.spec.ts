@@ -80,4 +80,9 @@ describe('authInterceptor', () => {
     ctl.expectOne('http://x/api/market/products').flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(auth.loggedIn()).toBe(true);
   });
+  // «Мои заказы» просят ссылку на оплату без телефона — владельца сервер узнаёт по Bearer
+  it('Bearer к POST /market/orders/:number/pay', () => {
+    http.post('http://x/api/market/orders/R-1/pay', {}).subscribe();
+    expect(ctl.expectOne('http://x/api/market/orders/R-1/pay').request.headers.get('Authorization')).toBe('Bearer tok');
+  });
 });

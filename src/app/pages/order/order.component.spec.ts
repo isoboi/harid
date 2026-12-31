@@ -10,6 +10,7 @@ import { Order, OrderStage } from '../../core/models';
 import { RepeatOrderService, RepeatResult } from '../../core/repeat-order.service';
 import { ToastService } from '../../core/toast.service';
 import { LANG_COOKIE, LANG_DICT } from '../../core/i18n';
+import { OrderAccessStore, REDIRECT } from '../../core/online-payment';
 import { TG } from '../../i18n/tg';
 
 const ORDER: Order = { number: 'R-221526', stage: 'in_delivery', items_total: 640, delivery_total: 15, created_at: '2026-11-17T05:08:07Z', slot: 'Сегодня, 18:00–21:00', payment: 'cash', customer: { name: 'Ф', phone: '+992 93 111 00 02', district: 'Сино', address: 'ул' }, lines: [], shops: [] };
@@ -450,5 +451,168 @@ describe('OrderComponent по-таджикски', () => {
     const now = f.nativeElement.querySelector('.steps [aria-current="step"]') as HTMLElement;
     expect(now.textContent?.trim()).toBe('Қабул шуд');
     expect(TestBed.inject(Title).getTitle()).toBe('Фармоиши R-221526 — Харид');
+  });
+});
+
+describe('OrderComponent: онлайн-оплата', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => jest.restoreAllMocks());
+
+  const URL = 'https://pay.test/i/1';
+  const ONLINE: Order = { ...ORDER, stage: 'placed', payment: 'online', payment_status: 'pending', payment_url: URL, shops: [{ shop_handle: 'technomir.tj', status: 'paid' }] };
+  const PAID: Order = { ...ONLINE, payment_status: 'paid', payment_url: null };
+  const failed = (status: number, message?: string) => jest.fn(() => throwError(() => new HttpErrorResponse({ status, error: message ? { error: { message } } : null })));
+
+  async function open(o: Order, extra: Record<string, jest.Mock> = {}, inputs: Record<string, string> = { t: 'tok-1' }) {
+    const redirect = jest.fn();
+    const api = { order: jest.fn(() => of(o)), payOrder: jest.fn(() => of({ payment_url: URL })), ...extra };
+    await TestBed.configureTestingModule({ imports: [OrderComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: api }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
+    const f = TestBed.createComponent(OrderComponent);
+    TestBed.inject(AuthService).hydrate();
+    f.componentRef.setInput('number', o.number);
+    for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const find = (test: string) => el.querySelector<HTMLButtonElement>(`[data-test="${test}"]`);
+    const click = (test: string) => { find(test)!.click(); f.detectChanges(); };
+    const total = () => text(el.querySelector('.total dt') as HTMLElement).trim();
+    return { f, el, api, redirect, find, click, total };
+  }
+
+  it('ждёт оплаты: статус, кнопка с суммой и «К оплате онлайн» вместо наличных', async () => {
+    const { el, find, total } = await open(ONLINE);
+    expect(text(find('payment')!)).toContain('Ожидает оплаты');
+    expect(find('pay')!.textContent!.trim()).toBe('Оплатить 655 смн');
+    expect(total()).toBe('К оплате онлайн');
+    expect(text(el)).not.toContain('наличными');
+  });
+
+  // Сервер выставит счёт только на живые заявки, а items_total включает и отменённую
+  it('лавка отменила свою часть — кнопка без суммы', async () => {
+    const { find } = await open({ ...ONLINE, shops: [{ shop_handle: 'technomir.tj', status: 'paid' }, { shop_handle: 'moda.dush', status: 'cancelled' }] });
+    expect(find('pay')!.textContent!.trim()).toBe('Оплатить');
+  });
+
+  it('наличный заказ — ни статуса оплаты, ни кнопки', async () => {
+    const { find, total } = await open({ ...ORDER, stage: 'placed' });
+    expect(find('payment')).toBeNull();
+    expect(find('pay')).toBeNull();
+    expect(total()).toBe('Наличными курьеру');
+  });
+
+  it('оплачен: статус без кнопки, «Оплачено онлайн»', async () => {
+    const { find, total } = await open(PAID);
+    expect(text(find('payment')!).trim()).toBe('Оплачен онлайн');
+    expect(find('pay')).toBeNull();
+    expect(total()).toBe('Оплачено онлайн');
+  });
+
+  it('отменённый неоплаченный — платить не предлагаем', async () => {
+    const { find, total } = await open({ ...ONLINE, stage: 'cancelled', payment_url: null });
+    expect(find('pay')).toBeNull();
+    expect(find('payment')).toBeNull();
+    expect(total()).toBe('Итого');
+  });
+
+  it('доставлен без ссылки (взяли наличные) — платить не предлагаем', async () => {
+    const { find, total } = await open({ ...ONLINE, stage: 'delivered', payment_url: null });
+    expect(find('pay')).toBeNull();
+    expect(total()).toBe('Оплачено');
+  });
+
+  it('«Оплатить»: ссылка у сервера по токену, доступ запомнен, переход на оплату', async () => {
+    const { api, redirect, click, find } = await open({ ...ONLINE, payment_url: null });
+    click('pay');
+    expect(api.payOrder).toHaveBeenCalledWith('R-221526', { token: 'tok-1' });
+    expect(redirect).toHaveBeenCalledWith(URL);
+    expect(TestBed.inject(OrderAccessStore).get('R-221526')).toEqual({ token: 'tok-1' });
+    // Страница уходит на оплату — второе нажатие невозможно
+    expect(find('pay')!.disabled).toBe(true);
+    expect(find('pay')!.textContent!.trim()).toBe('Открываем оплату…');
+  });
+
+  it('открыт по Bearer — в запрос уходит телефон из заказа, как при отмене', async () => {
+    const redirect = jest.fn();
+    const payOrder = jest.fn(() => of({ payment_url: URL }));
+    await TestBed.configureTestingModule({ imports: [OrderComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { order: jest.fn(() => of(ONLINE)), payOrder } }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
+    const f = TestBed.createComponent(OrderComponent);
+    TestBed.inject(AuthService).setSession({ token: 'b', buyer: { id: 1, phone: '931110002', name: null }, is_new: false });
+    f.componentRef.setInput('number', 'R-221526');
+    f.detectChanges();
+    (f.nativeElement.querySelector('[data-test="pay"]') as HTMLButtonElement).click();
+    expect(payOrder).toHaveBeenCalledWith('R-221526', { phone: '931110002' });
+    expect(redirect).toHaveBeenCalledWith(URL);
+  });
+
+  it('409 при оплате — сообщение сервера и свежий заказ', async () => {
+    const message = 'По заказу уже получены наличные — остаток отдайте курьеру';
+    const { api, redirect, click } = await open(ONLINE, { payOrder: failed(409, message) });
+    const toast = jest.spyOn(TestBed.inject(ToastService), 'error');
+    click('pay');
+    expect(toast).toHaveBeenCalledWith(message);
+    expect(api.order).toHaveBeenCalledTimes(2);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('другая ошибка оплаты — сообщение рядом с кнопкой, можно повторить', async () => {
+    const message = 'Онлайн-оплата пока недоступна — выберите оплату наличными';
+    const { el, api, click, find } = await open(ONLINE, { payOrder: failed(400, message) });
+    click('pay');
+    expect(text(find('pay-error')!)).toContain(message);
+    expect(find('pay')!.disabled).toBe(false);
+    expect(api.order).toHaveBeenCalledTimes(1);
+    expect(el.querySelector('[data-test="payment"]')).not.toBeNull();
+  });
+
+  it('вернулись «Назад» из SmartPay (страница из bfcache) — кнопка снова жива, заказ перезапрошен', async () => {
+    const { f, api, click, find } = await open(ONLINE);
+    click('pay');
+    const back = new Event('pageshow');
+    Object.defineProperty(back, 'persisted', { value: true });
+    window.dispatchEvent(back);
+    f.detectChanges();
+    expect(api.order).toHaveBeenCalledTimes(2);
+    expect(find('pay')!.disabled).toBe(false);
+  });
+
+  it('возврат из SmartPay на /order/:number: гостю заказ открывается запомненным токеном, а не формой поиска', async () => {
+    localStorage.setItem('harid.orderAccess', JSON.stringify([{ number: 'R-221526', token: 'tok-9' }]));
+    const { api, find } = await open(PAID, {}, {});
+    expect(api.order).toHaveBeenCalledWith('R-221526', { token: 'tok-9' });
+    expect(find('lookup')).toBeNull();
+    expect(text(find('payment')!)).toContain('Оплачен онлайн');
+  });
+
+  it('нашли по телефону и платим — после возврата заказ откроется по этому телефону', async () => {
+    const { f, api, click } = await open(ONLINE, {}, {});
+    f.componentInstance.lookupForm.setValue({ number: 'R-221526', phone: '93 111 00 02' });
+    f.componentInstance.findOrder();
+    f.detectChanges();
+    click('pay');
+    expect(api.payOrder).toHaveBeenCalledWith('R-221526', { phone: '931110002' });
+    expect(TestBed.inject(OrderAccessStore).get('R-221526')).toEqual({ phone: '931110002' });
+  });
+
+  it('сразу после оформления без оплаты: зовём оплатить, а не готовить наличные', async () => {
+    const { el } = await open(ONLINE, {}, { t: 'tok-1', fresh: '1' });
+    const t = text(el.querySelector('[data-test="confirm"]') as HTMLElement);
+    expect(t).toContain('Оплатите заказ онлайн — кнопка ниже');
+    expect(t).not.toContain('наличными');
+  });
+
+  it('сразу после оформления оплаченный: наличные не нужны', async () => {
+    const { el } = await open(PAID, {}, { t: 'tok-1', fresh: '1' });
+    const t = text(el.querySelector('[data-test="confirm"]') as HTMLElement);
+    expect(t).toContain('Оплата получена — наличные курьеру не нужны');
+    expect(t).not.toContain('Приготовьте');
+  });
+
+  it('отмена оплаченного — сообщение сервера, заказ остаётся', async () => {
+    const message = 'Заказ оплачен онлайн — чтобы отменить его и вернуть деньги, напишите нам';
+    const { click } = await open(PAID, { cancelOrder: failed(409, message) });
+    const toast = jest.spyOn(TestBed.inject(ToastService), 'error');
+    click('cancel-open');
+    click('cancel-yes');
+    expect(toast).toHaveBeenCalledWith(message);
   });
 });

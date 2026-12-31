@@ -5,6 +5,8 @@ import { of, Subject, throwError } from 'rxjs';
 import { MyOrdersComponent } from './my-orders.component';
 import { MarketApi } from '../../core/market-api.service';
 import { AuthService } from '../../core/auth.service';
+import { REDIRECT } from '../../core/online-payment';
+import { ToastService } from '../../core/toast.service';
 import { RepeatOrderService, RepeatResult } from '../../core/repeat-order.service';
 
 const reviewable = jest.fn(() => of([]));
@@ -167,5 +169,76 @@ describe('MyOrdersComponent', () => {
       f.detectChanges();
       expect(btns().map((b) => [b.textContent?.trim(), b.disabled])).toEqual([['Повторить заказ', false], ['Повторить заказ', false]]);
     });
+  });
+});
+
+describe('MyOrdersComponent: онлайн-оплата', () => {
+  beforeEach(() => localStorage.clear());
+  const URL = 'https://pay.test/i/1';
+  const due = { ...ORDER, number: 'R-2', stage: 'placed', payment: 'online', payment_status: 'pending', payment_url: URL };
+  const paid = { ...ORDER, number: 'R-3', stage: 'placed', payment: 'online', payment_status: 'paid', payment_url: null };
+
+  async function list(orders: object[], payOrder: jest.Mock = jest.fn(() => of({ payment_url: URL }))) {
+    const redirect = jest.fn();
+    const myOrders = jest.fn(() => of(orders));
+    await TestBed.configureTestingModule({ imports: [MyOrdersComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { myOrders, payOrder, reviewable, myReturns, returnable } }, { provide: REDIRECT, useValue: redirect }] }).compileComponents();
+    TestBed.inject(AuthService).setSession({ token: 't', buyer: { id: 1, phone: '+992931110002', name: null }, is_new: false });
+    const f = TestBed.createComponent(MyOrdersComponent);
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const row = (n: string) => el.querySelector(`a.row[href="/order/${n}"]`)!.closest('li')!;
+    const hint = (n: string) => row(n).querySelector('.hint[data-kind="paid"], .hint[data-kind="due"]')?.textContent?.trim();
+    const payBtn = (n: string) => row(n).querySelector<HTMLButtonElement>('[data-test="pay"]');
+    return { f, row, hint, payBtn, myOrders, payOrder, redirect };
+  }
+
+  it('статус оплаты в строке; «Оплатить» — только у неоплаченного онлайн-заказа', async () => {
+    const { hint, payBtn } = await list([{ ...ORDER, number: 'R-1' }, due, paid]);
+    expect([hint('R-1'), hint('R-2'), hint('R-3')]).toEqual([undefined, 'Ожидает оплаты', 'Оплачен онлайн']);
+    expect(payBtn('R-1')).toBeNull();
+    expect(payBtn('R-3')).toBeNull();
+    expect(payBtn('R-2')!.textContent!.trim()).toBe('Оплатить 115 смн');
+    // Кнопка вне ссылки на заказ
+    expect(payBtn('R-2')!.closest('a')).toBeNull();
+  });
+
+  it('лавка отменила свою часть — кнопка без суммы', async () => {
+    const { payBtn } = await list([{ ...due, shops: [{ shop_handle: 'a', status: 'paid' }, { shop_handle: 'b', status: 'cancelled' }] }]);
+    expect(payBtn('R-2')!.textContent!.trim()).toBe('Оплатить');
+  });
+
+  it('«Оплатить» — ссылка по Bearer и переход на оплату', async () => {
+    const { f, payBtn, payOrder, redirect } = await list([due]);
+    payBtn('R-2')!.click();
+    f.detectChanges();
+    expect(payOrder).toHaveBeenCalledWith('R-2', {});
+    expect(redirect).toHaveBeenCalledWith(URL);
+    expect(payBtn('R-2')!.disabled).toBe(true);
+    expect(payBtn('R-2')!.textContent!.trim()).toBe('Открываем оплату…');
+  });
+
+  it('отказ сервера — его сообщение, список перечитан, кнопка снова доступна', async () => {
+    const message = 'Заказ уже оплачен';
+    const payOrder = jest.fn(() => throwError(() => new HttpErrorResponse({ status: 409, error: { error: { message } } })));
+    const { f, payBtn, myOrders, redirect } = await list([due], payOrder);
+    const toast = jest.spyOn(TestBed.inject(ToastService), 'error');
+    myOrders.mockReturnValue(of([{ ...due, payment_status: 'paid', payment_url: null }]));
+    payBtn('R-2')!.click();
+    f.detectChanges();
+    expect(toast).toHaveBeenCalledWith(message);
+    expect(myOrders).toHaveBeenCalledTimes(2);
+    expect(payBtn('R-2')).toBeNull();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('вернулись «Назад» из SmartPay — список перечитан', async () => {
+    const { f, payBtn, myOrders } = await list([due]);
+    payBtn('R-2')!.click();
+    const back = new Event('pageshow');
+    Object.defineProperty(back, 'persisted', { value: true });
+    window.dispatchEvent(back);
+    f.detectChanges();
+    expect(myOrders).toHaveBeenCalledTimes(2);
+    expect(payBtn('R-2')!.disabled).toBe(false);
   });
 });

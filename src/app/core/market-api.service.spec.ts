@@ -124,4 +124,13 @@ describe('MarketApi', () => {
     api.sellerApply({ handle: 'x', owner_name: 'Имя', phone: '931110001', code: '000000' }).subscribe();
     http.expectOne(`${B}/sellers/apply`).flush({});
   });
+  it('payOrder: POST /orders/:number/pay с токеном или телефоном', () => {
+    let url = '';
+    api.payOrder('R-1', { token: 'tok-1' }).subscribe((r) => (url = r.payment_url));
+    const r = http.expectOne(`${B}/orders/R-1/pay`);
+    expect(r.request.method).toBe('POST');
+    expect(r.request.body).toEqual({ token: 'tok-1' });
+    r.flush({ payment_url: 'https://pay.test/i/1' });
+    expect(url).toBe('https://pay.test/i/1');
+  });
 });
