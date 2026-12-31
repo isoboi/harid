@@ -13,7 +13,8 @@ import { SearchBoxComponent } from './search-box.component';
  * Шапка как в прототипе: бирка-логотип «Amu Market», поиск и иконки справа.
  * Одна разметка на все ширины. До 640px шапка в две строки — логотип, под ним поиск, а иконки уходят
  * в нижнюю панель (app-tab-bar); при прокрутке вниз шапка уезжает вверх, при прокрутке вверх возвращается.
- * На планшете подписи «Войти»/«Корзина» видны, «Продавцам» — от 1024px (на телефоне — в подвале и в первом экране).
+ * На планшете подписи «Войти»/«Корзина» видны, «Каталог» и «Продавцам» — от 1024px (на телефоне каталог — в нижней панели,
+ * «Продавцам» — в подвале и в первом экране).
  */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +34,7 @@ import { SearchBoxComponent } from './search-box.component';
         }
         <app-search-box class="search" />
         <nav class="nav" [attr.aria-label]="'Основное меню' | t">
+          <a routerLink="/catalog" class="sell" data-test="catalog-link"><span class="lbl">{{ 'Каталог' | t }}</span></a>
           <a routerLink="/sell" class="sell"><span class="lbl">{{ 'Продавцам' | t }}</span></a>
           <a routerLink="/favorites" class="ico-link"><app-icon name="heart" [size]="22" [stroke]="1.8" /><span class="lbl sr-only">{{ 'Избранное' | t }}</span></a>
           @if (auth.loggedIn()) {

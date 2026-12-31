@@ -23,9 +23,9 @@ describe('HeaderComponent', () => {
   }
   const labels = (el: HTMLElement) => Array.from(el.querySelectorAll('nav a .lbl')).map((n) => n.textContent?.trim());
 
-  it('порядок как в прототипе: «Продавцам», избранное, вход, корзина', async () => {
+  it('порядок: «Каталог», «Продавцам», избранное, вход, корзина', async () => {
     const f = await setup();
-    expect(labels(f.nativeElement)).toEqual(['Продавцам', 'Избранное', 'Войти', 'Корзина']);
+    expect(labels(f.nativeElement)).toEqual(['Каталог', 'Продавцам', 'Избранное', 'Войти', 'Корзина']);
   });
 
   it('вошедшему — «Профиль» на /me', async () => {
@@ -33,7 +33,7 @@ describe('HeaderComponent', () => {
     TestBed.inject(AuthService).setSession({ token: 't', buyer: { id: 1, phone: '931110002', name: null }, is_new: false });
     f.detectChanges();
     const el: HTMLElement = f.nativeElement;
-    expect(labels(el)).toEqual(['Продавцам', 'Избранное', 'Сообщения', 'Профиль', 'Корзина']);
+    expect(labels(el)).toEqual(['Каталог', 'Продавцам', 'Избранное', 'Сообщения', 'Профиль', 'Корзина']);
     expect(el.querySelector('a[href="/me"]')).not.toBeNull();
     expect(el.querySelector('a[href="/me/orders"]')).toBeNull();
   });
