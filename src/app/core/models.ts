@@ -1,5 +1,6 @@
 /** Модели публичного API витрины (/market/*). Формы совпадают с ответами бэкенда distributor. */
 export interface Category { slug: string; name: string }
+export interface MarketSettings { min_order_amount: number }
 export interface Shop { handle: string; name: string; bio: string; followers: number; district: string | null; rating: number | null; delivered_orders: number; joined_at: string; avatar_color: string; has_fresh: boolean; avatar_url?: string | null; reviews_count?: number; verified?: boolean; direct_url?: string | null }
 /**
  * price null — цену лавка называет в Direct (неподключённая лавка, shop_verified=false).

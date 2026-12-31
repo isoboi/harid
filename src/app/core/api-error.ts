@@ -12,6 +12,13 @@ export function priceChanges(err: unknown): ChangedPrice[] | null {
   return valid.length ? valid.map((c) => ({ product_id: c.product_id, price: c.price, old_price: typeof c.old_price === 'number' ? c.old_price : null, promo_ends_at: typeof c.promo_ends_at === 'string' ? c.promo_ends_at : null })) : null;
 }
 
+/** Минимум из отказа 400 «Минимальный заказ …» или null, если это другая ошибка. */
+export function minOrderFrom(err: unknown): number | null {
+  if (!(err instanceof HttpErrorResponse) || err.error?.error?.code !== 'min_order_amount') return null;
+  const min: unknown = err.error.error.min_order_amount;
+  return typeof min === 'number' ? min : null;
+}
+
 /**
  * Текст ошибки для пользователя: сообщение бэкенда — как пришло (его не переводим), иначе общий текст на языке страницы.
  */

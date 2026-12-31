@@ -16,9 +16,9 @@ const EVENING = new Date('2026-11-17T13:00:00Z');
 
 const product = { id: '16', shop_handle: 'technomir.tj', title: 'Наушники', price: 320, old_price: null, image: '', category: null, description: '', sizes: [], in_stock: true, posted_at: '' };
 
-async function setup(placeOrder: jest.Mock, now = MORNING) {
+async function setup(placeOrder: jest.Mock, now = MORNING, min = 0) {
   localStorage.clear();
-  await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder } }, { provide: CLOCK, useValue: () => now }] }).compileComponents();
+  await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder, settings: () => of({ min_order_amount: min }) } }, { provide: CLOCK, useValue: () => now }] }).compileComponents();
   TestBed.inject(CartService).hydrate();
   TestBed.inject(AuthService).hydrate();
   TestBed.inject(CartService).add(product, null, 2);
@@ -33,6 +33,23 @@ describe('CheckoutComponent', () => {
   it('итог: товары + доставка за лавку', async () => {
     const { c } = await setup(jest.fn());
     expect(c.total()).toBe(655);
+  });
+  it('ниже минимума: подсказка, кнопка недоступна, заказ не уходит', async () => {
+    const placeOrder = jest.fn();
+    const { f, c } = await setup(placeOrder, MORNING, 700);
+    const el: HTMLElement = f.nativeElement;
+    expect(el.querySelector('[data-test="min-order"]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Минимальный заказ 700 смн — добавьте ещё на 60 смн');
+    expect((el.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    c.submit();
+    expect(placeOrder).not.toHaveBeenCalled();
+  });
+  it('сервер отклонил по минимуму — берём его сумму и блокируем кнопку', async () => {
+    const error = new HttpErrorResponse({ status: 400, error: { error: { code: 'min_order_amount', min_order_amount: 700, missing: 60, message: 'Минимальный заказ 700 смн, добавьте ещё на 60 смн' } } });
+    const { f, c } = await setup(jest.fn(() => throwError(() => error)));
+    c.submit();
+    f.detectChanges();
+    expect(c.missing()).toBe(60);
+    expect((f.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
   });
   it('отправляет заказ с наличными и строками корзины, очищает корзину и идёт на трекинг', async () => {
     const placeOrder = jest.fn(() => of({ number: 'R-221526', access_token: 'tok-1' }));
@@ -123,7 +140,7 @@ describe('CheckoutComponent', () => {
   });
   it('утром по Душанбе — все слоты, по умолчанию «Сегодня»', async () => {
     localStorage.clear();
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }, { provide: CLOCK, useValue: () => MORNING }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }, { provide: CLOCK, useValue: () => MORNING }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
     const f = TestBed.createComponent(CheckoutComponent);
@@ -134,7 +151,7 @@ describe('CheckoutComponent', () => {
   });
   it('вечером по Душанбе «Сегодня» скрыт, и форма не держит скрытый слот', async () => {
     localStorage.clear();
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }, { provide: CLOCK, useValue: () => EVENING }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }, { provide: CLOCK, useValue: () => EVENING }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
     const f = TestBed.createComponent(CheckoutComponent);
@@ -196,7 +213,7 @@ describe('CheckoutComponent', () => {
   });
   it('до гидратации корзины не показывает «Корзина пуста»', async () => {
     localStorage.clear();
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     const f = TestBed.createComponent(CheckoutComponent);
     f.detectChanges();
     const t: string = f.nativeElement.textContent;
@@ -208,7 +225,7 @@ describe('CheckoutComponent', () => {
     localStorage.clear();
     localStorage.setItem('harid.buyer', JSON.stringify({ id: 1, phone: '927000000', name: 'Фаррух' }));
     localStorage.setItem('harid.lastPhone', JSON.stringify('931110002'));
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
@@ -225,7 +242,7 @@ describe('CheckoutComponent', () => {
     localStorage.clear();
     localStorage.setItem('harid.buyer', JSON.stringify({ id: 1, phone: '+992927000000', name: 'Фаррух' }));
     localStorage.setItem('harid.lastPhone', JSON.stringify('931110002'));
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
@@ -235,7 +252,7 @@ describe('CheckoutComponent', () => {
   });
   it('поля ограничены лимитами бэкенда', async () => {
     localStorage.clear();
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
@@ -249,7 +266,7 @@ describe('CheckoutComponent', () => {
   it('без покупателя телефон берётся из последнего заказа', async () => {
     localStorage.clear();
     localStorage.setItem('harid.lastPhone', JSON.stringify('931110002'));
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
@@ -275,7 +292,7 @@ describe('CheckoutComponent', () => {
     localStorage.clear();
     localStorage.setItem('harid.lastAddress', JSON.stringify(last));
     if (buyer) localStorage.setItem('harid.buyer', JSON.stringify(buyer));
-    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn() } }] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CheckoutComponent], providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder: jest.fn(), settings: () => of({ min_order_amount: 0 }) } }] }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
     TestBed.inject(CartService).add(product, null, 1);
@@ -316,7 +333,7 @@ describe('CheckoutComponent по-таджикски', () => {
     const placeOrder = jest.fn(() => of({ number: 'R-1', access_token: 't' }));
     await TestBed.configureTestingModule({
       imports: [CheckoutComponent],
-      providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder } }, { provide: CLOCK, useValue: () => MORNING }, { provide: LANG_DICT, useValue: TG }],
+      providers: [provideRouter([]), { provide: MarketApi, useValue: { placeOrder, settings: () => of({ min_order_amount: 0 }) } }, { provide: CLOCK, useValue: () => MORNING }, { provide: LANG_DICT, useValue: TG }],
     }).compileComponents();
     TestBed.inject(CartService).hydrate();
     TestBed.inject(AuthService).hydrate();
