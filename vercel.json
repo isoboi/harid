@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "angular",
+  "buildCommand": "ng build",
+  "outputDirectory": "dist/harid/browser",
+  "functions": { "api/ssr.mjs": { "includeFiles": "dist/harid/server/**" } },
+  "routes": [
+    { "src": "/", "dest": "/api/ssr" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/api/ssr" }
+  ]
+}

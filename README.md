@@ -29,6 +29,14 @@ node dist/harid/server/server.mjs
 
 За прокси SSR доверяет заголовкам `X-Forwarded-For`, `-Host`, `-Proto` и `-Port`. Если прокси шлёт другие `X-Forwarded-*` (например, `X-Forwarded-Prefix` или `X-Forwarded-Server`), Angular молча отдаёт пустую CSR-страницу без SEO-тегов и пишет в лог `Received "…" header but "trustProxyHeaders" was not set up`. Тогда задайте полный список в `NG_TRUST_PROXY_HEADERS` (через запятую) или уберите лишние заголовки на прокси.
 
+## Выкладка на Vercel
+
+Без настроек Vercel выкладывает только статику, и страницы отдают 404. Рендер подключают `api/ssr.mjs` (передаёт запрос в `reqHandler` из сборки) и `vercel.json`. Путь `/` в нём направлен в рендер раньше статики, иначе главная отдаётся пустой из `index.csr.html`.
+
+Переменные окружения проекта: `NG_ALLOWED_HOSTS` (боевые домены через запятую; для preview `*.vercel.app`) и `SITE_URL` (адрес сайта). Выкладка вручную: `vercel deploy --prod` из чистой копии `main`.
+
+Первый деплой нового проекта Vercel всегда становится production, даже без `--prod`.
+
 ## SEO
 
 - `/robots.txt` и `/sitemap.xml` собирает SSR-сервер (`src/seo-files.ts`): главная, каталог, категории, лавки и товары из `/api/market/*`. Данные карты сайта обновляются из API не чаще раза в час; если API недоступен, отдаются прошлые.
